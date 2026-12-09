@@ -1,0 +1,137 @@
+# Weather Icons (SVG-only subset, bytes unchanged)
+# Upstream: https://github.com/erikflowers/weather-icons
+# Commit: bb80982bf1f43f2d57f9dd753e7413bf88beb9ed
+# Assets: 31 weather glyphs, 28 outline moon slots, 28 alternate moon slots.
+# See ../../THIRD-PARTY-NOTICES.md. `sha256sum -c VENDOR-MANIFEST.sha256` from here.
+# WMO routing reference (code -> day | night | neutral fallback; wi-*.svg):
+# 0: day-sunny | night-clear | day-sunny
+# 1,2: day-cloudy | night-partly-cloudy | cloudy
+# 3: cloudy | cloudy | cloudy
+# 45,48: day-fog | night-fog | fog
+# 51,53,55: day-sprinkle | night-sprinkle | sprinkle
+# 56,57: day-rain-mix | night-rain-mix | rain-mix
+# 61,63,65: day-rain | night-rain | rain
+# 66,67: day-sleet | night-sleet | sleet
+# 71,73,75,77: day-snow | night-snow | snow
+# 80,81,82: day-showers | night-showers | showers
+# 85,86: day-snow | night-snow | snow
+# 95,96,99: day-thunderstorm | night-thunderstorm | thunderstorm
+# unknown: na | na | na
+# wind indicator: strong-wind | strong-wind | strong-wind
+# Forecast uses the day column; unknown weather maps to na, not wind.
+# Moon slots use the original upstream names; 5 and 6 outline are byte-identical.
+# Moon 00: wi-moon-new.svg | wi-moon-alt-new.svg
+# Moon 01: wi-moon-waxing-crescent-1.svg | wi-moon-alt-waxing-crescent-1.svg
+# Moon 02: wi-moon-waxing-crescent-2.svg | wi-moon-alt-waxing-crescent-2.svg
+# Moon 03: wi-moon-waxing-crescent-3.svg | wi-moon-alt-waxing-crescent-3.svg
+# Moon 04: wi-moon-waxing-crescent-4.svg | wi-moon-alt-waxing-crescent-4.svg
+# Moon 05: wi-moon-waxing-crescent-5.svg | wi-moon-alt-waxing-crescent-5.svg
+# Moon 06: wi-moon-waxing-6.svg | wi-moon-alt-waxing-crescent-6.svg
+# Moon 07: wi-moon-first-quarter.svg | wi-moon-alt-first-quarter.svg
+# Moon 08: wi-moon-waxing-gibbous-1.svg | wi-moon-alt-waxing-gibbous-1.svg
+# Moon 09: wi-moon-waxing-gibbous-2.svg | wi-moon-alt-waxing-gibbous-2.svg
+# Moon 10: wi-moon-waxing-gibbous-3.svg | wi-moon-alt-waxing-gibbous-3.svg
+# Moon 11: wi-moon-waxing-gibbous-4.svg | wi-moon-alt-waxing-gibbous-4.svg
+# Moon 12: wi-moon-waxing-gibbous-5.svg | wi-moon-alt-waxing-gibbous-5.svg
+# Moon 13: wi-moon-waxing-gibbous-6.svg | wi-moon-alt-waxing-gibbous-6.svg
+# Moon 14: wi-moon-full.svg | wi-moon-alt-full.svg
+# Moon 15: wi-moon-waning-gibbous-1.svg | wi-moon-alt-waning-gibbous-1.svg
+# Moon 16: wi-moon-waning-gibbous-2.svg | wi-moon-alt-waning-gibbous-2.svg
+# Moon 17: wi-moon-waning-gibbous-3.svg | wi-moon-alt-waning-gibbous-3.svg
+# Moon 18: wi-moon-waning-gibbous-4.svg | wi-moon-alt-waning-gibbous-4.svg
+# Moon 19: wi-moon-waning-gibbous-5.svg | wi-moon-alt-waning-gibbous-5.svg
+# Moon 20: wi-moon-waning-gibbous-6.svg | wi-moon-alt-waning-gibbous-6.svg
+# Moon 21: wi-moon-third-quarter.svg | wi-moon-alt-third-quarter.svg
+# Moon 22: wi-moon-waning-crescent-1.svg | wi-moon-alt-waning-crescent-1.svg
+# Moon 23: wi-moon-waning-crescent-2.svg | wi-moon-alt-waning-crescent-2.svg
+# Moon 24: wi-moon-waning-crescent-3.svg | wi-moon-alt-waning-crescent-3.svg
+# Moon 25: wi-moon-waning-crescent-4.svg | wi-moon-alt-waning-crescent-4.svg
+# Moon 26: wi-moon-waning-crescent-5.svg | wi-moon-alt-waning-crescent-5.svg
+# Moon 27: wi-moon-waning-crescent-6.svg | wi-moon-alt-waning-crescent-6.svg
+571cef0545b87794c78cdc1a13da4c1011f88c3c23fb308d27932fb33fdbbeea  svg/wi-cloudy.svg
+5a7d99fd7f316b3eec46624df414a36c212f1067ee0b02943d68f0ec0ab68910  svg/wi-day-cloudy.svg
+85f9e256245fcbe791257358a660cf3eec5e12ec8eb2f2f6333f315f8e03cc4d  svg/wi-day-fog.svg
+ccd5007dcd04dbfaf4b2c3da6e300ab8b11258977dc4434675b5ad06cb04983a  svg/wi-day-rain-mix.svg
+f42c665ebf4051077091efd4ea1308d16c9945f87deee7eaf33ba69fb8c3ed35  svg/wi-day-rain.svg
+7b13a4e2d7bf3d7d80be8a757209971ca25104a5670f36faddfb5e7a8738c6ff  svg/wi-day-showers.svg
+520e98b4cbd618e873d9bdb23befb5941da67b3deb6467b0d156114fab52e8c6  svg/wi-day-sleet.svg
+26febfa92f6c828b43c0e657de880b4dda52659344a9a0dae13d3297c3e12198  svg/wi-day-snow.svg
+2f2371ca9a58900960e9e83d538e70768d37cb407a8cb9bf0785f24748c9eaed  svg/wi-day-sprinkle.svg
+1dd025f7c0e891a628c575ed9b97a20bccdca7ee630041ab3a207523bbff6b00  svg/wi-day-sunny.svg
+e77fefa2231b799890ce126c784fcb70ac695be5345c2693fedc2a146008e2bd  svg/wi-day-thunderstorm.svg
+80f225af4bed4acaca2604dcbc6aac5f078fe286890bd97cebb23278dc138cc5  svg/wi-fog.svg
+b30603f14f813d63a24c2406af8f0eb725577344a1c6a1d825a0de84e9e3a2d8  svg/wi-moon-alt-first-quarter.svg
+031811c7bd087667bb3a9b3340fd7704c13dc206379bd84ff958fa06b6478fcf  svg/wi-moon-alt-full.svg
+bb0d0ca0108d81dbf6f9d59d447d937081844fb86bfbb3711e6c59c946f202cf  svg/wi-moon-alt-new.svg
+3b91087a2a4fc36ebae9c33464825ee245246c762d1af9fdc36f667431592e54  svg/wi-moon-alt-third-quarter.svg
+e44061ccd43d1d01d99bfef2edff6eb792bfb96030bbbdf43c2b0ef50365af79  svg/wi-moon-alt-waning-crescent-1.svg
+a5298f9f49ae8e82cbcddc9d124b8e7b27e1c430d59c94f6f940fa1ff54cda62  svg/wi-moon-alt-waning-crescent-2.svg
+7b8b53f47f7f496b0872865920798a94eb5374c32e51dc5ece251cb422939262  svg/wi-moon-alt-waning-crescent-3.svg
+272dd70d90bbf476047e93e1346900cdc7124ef57bbaa472955ff33d43969805  svg/wi-moon-alt-waning-crescent-4.svg
+9ad507776c8ce808831be14a2465138e226cf060176ba772131082e03afc9a6f  svg/wi-moon-alt-waning-crescent-5.svg
+45aeace15c615031f8cd617ac86a71c9038718c8af40e555ffbb503e54b3fe40  svg/wi-moon-alt-waning-crescent-6.svg
+172b18fc162bac55488e3e4838bffc22e986d0f25aa56705d41601e8a96ad4d2  svg/wi-moon-alt-waning-gibbous-1.svg
+ae2f4f45cc7bad6061f886149c9c2fd40e1a3bbdf9badbbddca0c20c6accf630  svg/wi-moon-alt-waning-gibbous-2.svg
+3a68a078cbe0d97afadbdf6a64737a7957c0b55eb256727408fe0e567ca1cc81  svg/wi-moon-alt-waning-gibbous-3.svg
+f1cd29c360ac358a82ec07074d84920b7ff59e7c78b08d79b247558b1dfa1f82  svg/wi-moon-alt-waning-gibbous-4.svg
+e2e8bb37371a5e1de937fb61a7122e4c029ff6126d007f5995b73b0ab9b9e96f  svg/wi-moon-alt-waning-gibbous-5.svg
+af4a6a4013291ed43e987fea1af7460525d7a29108683c53a1cfd491dc1f05a4  svg/wi-moon-alt-waning-gibbous-6.svg
+d996d479e7f155599715aacc347de044c96510b7e64e691d1afda46f1a35e353  svg/wi-moon-alt-waxing-crescent-1.svg
+c92a888b36d81106c55834cfc398295e2a921b8e538f8e0d6fcc62ff2e0bffa5  svg/wi-moon-alt-waxing-crescent-2.svg
+b81620e35040a1bacba666c82691d6ca12603e18b1c0a7ae846732d3cc72188c  svg/wi-moon-alt-waxing-crescent-3.svg
+a6896bc83e278d8063e7e17bda852426694110edd93e3e9bd96396805e60d982  svg/wi-moon-alt-waxing-crescent-4.svg
+372af6b8dacb0d8863070fa69a70b202e90a85a8b43a128509532ca09248c367  svg/wi-moon-alt-waxing-crescent-5.svg
+d6a25154919394e9380945d765a27c663f2385004c656f7e1242ac4ccdc6ec5b  svg/wi-moon-alt-waxing-crescent-6.svg
+51f4e17151b8c693fd3a17fc38a37cae4ea6b0b6ecc98bf304f7de1343bf8566  svg/wi-moon-alt-waxing-gibbous-1.svg
+45205fd6627588f1d189bba35ddff6caca12c291861037cd475a411b5db5574e  svg/wi-moon-alt-waxing-gibbous-2.svg
+e1cf7a5107ae93171de6d7536ad6e14a7f8e20eabec3ed8710fd0295e908aa5b  svg/wi-moon-alt-waxing-gibbous-3.svg
+328a8f6a32db89b1d885d11cbb678d8050476a1e7e254a78af8536e005ef7e6e  svg/wi-moon-alt-waxing-gibbous-4.svg
+f2221938036eaf7192535398840fc7fd9506c2bbc049fbd04003986070fba6cc  svg/wi-moon-alt-waxing-gibbous-5.svg
+21b7c0b8f10f791b7ccc269eb68835972a5feb5b997202e3070bb7ee48c29c37  svg/wi-moon-alt-waxing-gibbous-6.svg
+5c08ce033b70a90b01cb8243fadcd3b324bb5dad9eb5af549e185d33a5769054  svg/wi-moon-first-quarter.svg
+bb0d0ca0108d81dbf6f9d59d447d937081844fb86bfbb3711e6c59c946f202cf  svg/wi-moon-full.svg
+031811c7bd087667bb3a9b3340fd7704c13dc206379bd84ff958fa06b6478fcf  svg/wi-moon-new.svg
+1fc60ed798bbae41898b1508a13fda66b2d204181b673bbe808a5ffb6aaa587f  svg/wi-moon-third-quarter.svg
+ed792543af4092a1b83627bdc7746f554421a9bf2c8b7ec24082cded82c39bd3  svg/wi-moon-waning-crescent-1.svg
+4a1edb640514855d6e20bfc59ffcdf9922d3af543a32fc94c4e742293509d5d4  svg/wi-moon-waning-crescent-2.svg
+5c20ce81bf7b58bbd669a8da9f6b8b065b4fbeea493f2043c58be29b835eb9f7  svg/wi-moon-waning-crescent-3.svg
+06bb0b2add89279c35c118da9015b1ebf7af16be63bfe8b8f8fef3b5d02242f2  svg/wi-moon-waning-crescent-4.svg
+9672dc025f0f26ac082a6ed03862853acce23ed339a3b0738c1087fde1b0d4c5  svg/wi-moon-waning-crescent-5.svg
+fb9cdab45bd05ff6dbb547c0cff85edca27283f0014177b8c4c3c747661b429e  svg/wi-moon-waning-crescent-6.svg
+4853965023cdfd1f1c55f4889af41f5f5b5eb6ebf5cb101da577d3b809e206ab  svg/wi-moon-waning-gibbous-1.svg
+107df6a791783c427e6688ac6640bc9acfa6618f15869d6ae043a8168558bdaf  svg/wi-moon-waning-gibbous-2.svg
+f7fecbe1e19ef0feb1420bc2067397ef5c7e361880894657c082915c2b48d7c6  svg/wi-moon-waning-gibbous-3.svg
+3c9019062ea69dd7ada3783fbc9b303abbbc2a4de0e6c3899ec0704cec0be69c  svg/wi-moon-waning-gibbous-4.svg
+c701214adc3fffecdf9640748b68b37b5d728b2ef0dee8469b9ced0eaf11e6aa  svg/wi-moon-waning-gibbous-5.svg
+3a30bbb05a5deee31e3e3700a93da0776e1597dc7089a6029b271ead01ad7945  svg/wi-moon-waning-gibbous-6.svg
+1f2638855d1327f001fb6fb7eeec375dd36b6cac6fa36a6e2fb5df638766746d  svg/wi-moon-waxing-6.svg
+8a0679abe2c7004b55433b818d2ce6810108e5118045f3a57e9c86f60acd5aaf  svg/wi-moon-waxing-crescent-1.svg
+3e68c63417b44dd57d564d4eca5598599fcb6296974ab46c2c411ef921c56a73  svg/wi-moon-waxing-crescent-2.svg
+0e354cfab89d2ad3744980d7310782db34e3a26fc55ccd54a00414bd6de51413  svg/wi-moon-waxing-crescent-3.svg
+aca370a522eff1c92c40d611c1447536bdaf960bda659556f32d08073c49764c  svg/wi-moon-waxing-crescent-4.svg
+1f2638855d1327f001fb6fb7eeec375dd36b6cac6fa36a6e2fb5df638766746d  svg/wi-moon-waxing-crescent-5.svg
+5572931f0f3e2be1f957c2a7dc1fa409ffe01def30625c158297c4120db29ff6  svg/wi-moon-waxing-gibbous-1.svg
+425dc2e657e7f81280d710ffa064a0b05e2073daa512b8831bf8e605978c4cdc  svg/wi-moon-waxing-gibbous-2.svg
+4b9b6ac01032db4337269a52fc427ace1d9daaf2f1fec28c737a435974cc78f4  svg/wi-moon-waxing-gibbous-3.svg
+d79ad66d1cfc35f55534db65b01e3d2ddbd6d199fb329c925730e54a3e9fe93f  svg/wi-moon-waxing-gibbous-4.svg
+6bb3300871889b86a4b11d59c831fc91b5e96f2efe93efbdd95768a21f1e5107  svg/wi-moon-waxing-gibbous-5.svg
+4e9359e3e8912abb982f414888e2dcc409d77e2e09e3c89fc7e695b3412717a2  svg/wi-moon-waxing-gibbous-6.svg
+edf0c9d7edbf4261cd2c727d9e1d89934d1f1337a47a89d0b6696c0b12059c7c  svg/wi-na.svg
+ec03814595d578c4e15224bb90ac35716eafa7a53da12457bf23f409809423c4  svg/wi-night-clear.svg
+3a411945fe3f10f456901204bdefb73fa4c48617d6843557404293f021594634  svg/wi-night-fog.svg
+947e93acb7139a831f955280262bead334ab00496a06f341a9439505c9b300f4  svg/wi-night-partly-cloudy.svg
+2f3da2b0849a1aaaa3d4aa4d4591f994c9e97b3fc5b13e93c9f372b3a1624154  svg/wi-night-rain-mix.svg
+4a5bed3e24d08ccf3b40948db1a240b0f53cef629223a27b555fd1cc52241631  svg/wi-night-rain.svg
+6a9e09f33cd1a5ec7a8ce9d130a8ffb20d53007a3aa9cfbd9cdbbd65ffc160a6  svg/wi-night-showers.svg
+dcdefdde6928d12925cb685ce08f628b0737e7eea93d76c47e3c55f63d9c52f4  svg/wi-night-sleet.svg
+4bd436c810aea910e230040eff73f5d6ded0861542c3e73d00b7b6fc4793a766  svg/wi-night-snow.svg
+e6d01b9110c2b46687213ab2e75249d6df79e1b008769800451ce432dd195cc0  svg/wi-night-sprinkle.svg
+3742eef6c84ec0e610a7743253103adac1eaad2b4786bf1fb2b4289defe17dba  svg/wi-night-thunderstorm.svg
+cb1fa624ca5d81806c3d9ece84b194edd0ec36ae7bb9a471f664b7697f312f0c  svg/wi-rain-mix.svg
+9cfadbeb849500e135cba50dcb812d4084a5ee91d0652c1a5a20929693884c28  svg/wi-rain.svg
+cf4316913d3a9604a55e9b70c2de9a534922695f2cc8117f1fad18829a89a7e2  svg/wi-showers.svg
+beddfdcefd04461a03b26bf0acd552584185bacd84fe5b663591f0e70951bdc8  svg/wi-sleet.svg
+8401a01fff4cf40a6d78a79f2d4bfc8645fd74b4fc793efa16a4c2369132fe9c  svg/wi-snow.svg
+82af77373374946ad72ba19bc8ab36a4ff0f71995471281e7797a26f8e36aba9  svg/wi-sprinkle.svg
+a6e7bd2c843b79409e5aab66b18716d49b308e75a387669f1b3bde331b56af48  svg/wi-strong-wind.svg
+5714873e99b82a9938f89f8c06eda575a4255264cb6d15c9c454bf7ed6f41543  svg/wi-thunderstorm.svg
