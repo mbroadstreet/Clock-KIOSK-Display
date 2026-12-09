@@ -2,18 +2,39 @@ cmake_minimum_required(VERSION 3.18)
 project(ClockKioskDisplay VERSION 0.2.0 LANGUAGES CXX)
 
 find_package(PkgConfig REQUIRED)
+find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+find_package(Threads REQUIRED)
 pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo)
 pkg_check_modules(PANGOCAIRO REQUIRED IMPORTED_TARGET pangocairo)
-pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
+
+function(clock_cpp target)
+    set_target_properties(${target} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+endfunction()
+
+set(ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/weather-icons/svg")
+file(GLOB ICON_SVGS CONFIGURE_DEPENDS "${ICON_DIR}/*.svg")
+set(BAKED_ICONS "${CMAKE_BINARY_DIR}/generated/BakedWeatherIcons.h")
+add_custom_command(OUTPUT "${BAKED_ICONS}"
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_weather_icons.py" "${ICON_DIR}" "${BAKED_ICONS}"
+    DEPENDS tools/bake_weather_icons.py ${ICON_SVGS}
+    VERBATIM)
+add_custom_target(baked_weather_icons DEPENDS "${BAKED_ICONS}")
+
+add_library(clock_core STATIC src/Config.cpp src/LocalFile.cpp src/Layout.cpp src/Strings.cpp)
+target_include_directories(clock_core PUBLIC include)
+clock_cpp(clock_core)
+
+add_library(clock_view STATIC src/Fonts.cpp)
+target_link_libraries(clock_view PUBLIC clock_core PkgConfig::PANGOCAIRO)
+clock_cpp(clock_view)
 
 add_executable(clock-kiosk-display src/main.cpp)
-set_target_properties(clock-kiosk-display PROPERTIES
-    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
-target_compile_options(clock-kiosk-display PRIVATE -Wall -Wextra -Wpedantic)
+clock_cpp(clock-kiosk-display)
 target_compile_definitions(clock-kiosk-display PRIVATE CLOCK_DISPLAY_VERSION="${PROJECT_VERSION}")
-target_link_libraries(clock-kiosk-display PRIVATE
-    PkgConfig::SDL2 PkgConfig::CAIRO PkgConfig::PANGOCAIRO PkgConfig::CURL)
+target_link_libraries(clock-kiosk-display PRIVATE clock_view PkgConfig::SDL2 PkgConfig::CAIRO)
+add_dependencies(clock-kiosk-display baked_weather_icons)
 
 include(CTest)
 if(BUILD_TESTING)
