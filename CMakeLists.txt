@@ -22,8 +22,11 @@ add_custom_command(OUTPUT "${BAKED_ICONS}"
     VERBATIM)
 add_custom_target(baked_weather_icons DEPENDS "${BAKED_ICONS}")
 
-add_library(clock_core STATIC src/Config.cpp src/LocalFile.cpp src/Layout.cpp src/Strings.cpp)
+add_library(clock_core STATIC src/Config.cpp src/LocalFile.cpp src/Layout.cpp src/Strings.cpp
+    src/WeatherModel.cpp src/FileWeatherProvider.cpp src/ClockWeatherEngine.cpp src/WeatherWorker.cpp)
 target_include_directories(clock_core PUBLIC include)
+target_include_directories(clock_core SYSTEM PRIVATE third_party)
+target_link_libraries(clock_core PUBLIC Threads::Threads)
 clock_cpp(clock_core)
 
 add_library(clock_view STATIC src/Fonts.cpp)
