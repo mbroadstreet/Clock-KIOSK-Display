@@ -1,0 +1,54 @@
+html, body {
+	cursor: none;
+	background:#000000;
+	margin: 0;
+	padding: 0;
+	text-align: center;
+	border: none;
+	overflow: hidden;
+}
+p {
+	margin: 0 auto;
+	padding: 0;
+	font-size: 8pt;
+	color: #727E8D;
+	font-family: Liberation Sans;
+	font-weight: bold;
+}
+p.time1 {
+	margin: 12px auto 0;
+	font-size: 32pt;
+}
+p time#current-time {
+	color: #4F6475;
+}
+p.date1 {
+
+	font-size: 24pt;
+}
+p time#current-date {
+	color: #464C54;
+}
+p.weather1 {
+	color: #333;
+	font-size:12px;
+	margin: 0 auto;
+	padding: 6px 0;
+	opacity:0.5;
+}
+a:link, a:visited, a:hover, a:active {
+	color: #444;
+}
+
+.reset {
+	text-align: center;
+	border:none;
+	margin: 0;
+	padding: 0 0 10px;
+	overflow:hidden;
+	}
+.frames {
+	display:block;
+	width:97%;
+	}
+
