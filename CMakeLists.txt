@@ -24,20 +24,30 @@ add_custom_target(baked_weather_icons DEPENDS "${BAKED_ICONS}")
 
 add_library(clock_core STATIC src/Config.cpp src/LocalFile.cpp src/Layout.cpp src/Strings.cpp
     src/WeatherModel.cpp src/FileWeatherProvider.cpp src/ClockWeatherEngine.cpp src/WeatherWorker.cpp)
-target_include_directories(clock_core PUBLIC include)
+# On a case-insensitive source mount, a normal -I makes our Strings.h
+# shadow libc's <strings.h> (even from inside its extern "C" blocks).
+target_compile_options(clock_core PUBLIC "SHELL:-iquote \"${CMAKE_CURRENT_SOURCE_DIR}/include\"")
 target_include_directories(clock_core SYSTEM PRIVATE third_party)
 target_link_libraries(clock_core PUBLIC Threads::Threads)
 clock_cpp(clock_core)
 
-add_library(clock_view STATIC src/Fonts.cpp)
-target_link_libraries(clock_view PUBLIC clock_core PkgConfig::PANGOCAIRO)
+add_library(clock_view STATIC src/Fonts.cpp src/ClockView.cpp src/VectorIcons.cpp "${BAKED_ICONS}")
+add_dependencies(clock_view baked_weather_icons)
+target_include_directories(clock_view PRIVATE "${CMAKE_BINARY_DIR}/generated")
+target_link_libraries(clock_view PUBLIC clock_core PkgConfig::PANGOCAIRO PkgConfig::CAIRO)
 clock_cpp(clock_view)
+
+add_library(clock_shell STATIC src/SdlShell.cpp)
+target_link_libraries(clock_shell PUBLIC clock_view PkgConfig::SDL2)
+clock_cpp(clock_shell)
 
 add_executable(clock-kiosk-display src/main.cpp)
 clock_cpp(clock-kiosk-display)
 target_compile_definitions(clock-kiosk-display PRIVATE CLOCK_DISPLAY_VERSION="${PROJECT_VERSION}")
-target_link_libraries(clock-kiosk-display PRIVATE clock_view PkgConfig::SDL2 PkgConfig::CAIRO)
-add_dependencies(clock-kiosk-display baked_weather_icons)
+target_link_libraries(clock-kiosk-display PRIVATE clock_shell)
+add_custom_command(TARGET clock-kiosk-display POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E create_symlink "$<TARGET_FILE_NAME:clock-kiosk-display>"
+            "$<TARGET_FILE_DIR:clock-kiosk-display>/clock-pi-display" VERBATIM)
 
 include(CTest)
 if(BUILD_TESTING)

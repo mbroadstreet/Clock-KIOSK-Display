@@ -18,7 +18,7 @@ Layout solve_layout(Rect v, const Config& cfg, bool compact) {
     out.time = {v.x, v.y + top, w, time};
     out.date = {v.x, v.y + top + time, w, avail - time};
     const int inset = std::min(4, w / 2), inner = w - 2 * inset, x = v.x + inset;
-    const bool text_only = compact || !cfg.visual.show_icons;
+    const bool text_only = compact;
     const int left = text_only ? inner / 2 : static_cast<int>(std::lround(inner * 0.34));
     const int middle = text_only ? 0 : static_cast<int>(std::lround(inner * 0.32));
     out.location = {x, out.band2.y, left, b2};

@@ -1,11 +1,11 @@
 # Clock-KIOSK-Display
 
-A native Raspberry Pi kiosk clock and weather display specified for C++17,
-SDL2 and PangoCairo. M2 contains the frozen specification and a build skeleton;
-only `--version` works today. Renderer, weather and controller behavior below
-are Phase 2 contracts, not shipped features.
+A native Raspberry Pi kiosk clock and weather display using C++17, SDL2 and
+PangoCairo. M3 runs offline: use a local weather file or omit it to display the
+clock with weather placeholders. Open-Meteo HTTP, geocoding and the Studio
+controller are deferred to M4.
 
-| Key | Planned action |
+| Key | Action |
 |---|---|
 | F1 | Status, help and weather attribution |
 | F | Fullscreen toggle |
@@ -23,5 +23,25 @@ are Phase 2 contracts, not shipped features.
 Project code: [MIT](LICENSE). Vendored Weather Icons are SIL OFL 1.1; see the
 third-party notices for attribution and separately licensed upstream material.
 
-With dependencies installed: `cmake -S . -B build`, then
-`cmake --build build --parallel 1` and `ctest --test-dir build --output-on-failure`.
+Build with CMake ≥3.18, a C++17 compiler, Python ≥3.8 (build-time icon baking),
+pkg-config, SDL2, Cairo and PangoCairo development packages. Install the normal
+and bold faces of Liberation Sans for the default preset. M3 does not link curl.
+
+```sh
+cmake -S . -B build
+cmake --build build --parallel 1
+(cd build && ctest --output-on-failure)
+./build/clock-kiosk-display --config config/clock-kiosk-display.example.conf --validate-config
+```
+
+`--config PATH`, `--preset ID` and `--fullscreen` / `--windowed` select the
+configuration; relative weather paths are resolved from startup CWD. Without
+`--config`, only `config/clock-kiosk-display.conf` is discovered automatically.
+For file weather, set `[weather] file_path` to a local Open-Meteo-shaped JSON
+file with `current`, `daily`, and their unit objects. It is read at startup and
+refreshed on the configured interval or by **W**, with no network requests.
+
+`--version`, `--validate-config` and `--render-png PATH` are headless. With
+`--render-png`, `--render-time YYYY-MM-DDTHH:MM[:SS]` uses local time (set `TZ`
+for repeatability), or pass integer Unix epoch seconds. `--render-overlay`
+shows the F1 panel, and `--preset compact_text` selects the text-first layout.
