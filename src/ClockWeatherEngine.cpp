@@ -53,7 +53,7 @@ void ClockWeatherEngine::tick() {
     state_.time = std::move(time);
     state_.date = std::move(date);
     const auto moon = lunar_slot(now.wall);
-    if (moon != state_.moon && !state_.compact && cfg_.visual.show_moon_phase) mark(DirtyRegion::Weather);
+    if (moon != state_.moon && !state_.compact && cfg_.visual.show_moon_phase) mark(DirtyRegion::Icons);
     state_.moon = moon;
     if (toast_until_ && now.mono >= *toast_until_) {
         state_.toast.clear(); toast_until_.reset(); mark(DirtyRegion::Toast);
@@ -61,7 +61,11 @@ void ClockWeatherEngine::tick() {
     const auto age = state_.weather ? std::max(seconds(0), duration_cast<seconds>(now.mono - state_.weather->fetched_mono)) : seconds(0);
     const auto freshness = !state_.weather ? Freshness::Unavailable : age >= seconds(cfg_.expire_seconds) ? Freshness::Expired :
                            age >= seconds(cfg_.stale_seconds) ? Freshness::Stale : Freshness::Fresh;
-    if (freshness != state_.freshness) mark(DirtyRegion::Weather);
+    if (freshness != state_.freshness) {
+        // Entering Stale keeps all weather values and glyphs. Only the place
+        // column moves to accommodate its badge; expiry also hides data.
+        mark(state_.freshness == Freshness::Fresh && freshness == Freshness::Stale ? DirtyRegion::Location : DirtyRegion::Weather);
+    }
     if (state_.overlay && (freshness != state_.freshness || duration_cast<minutes>(age) != duration_cast<minutes>(state_.age))) mark(DirtyRegion::Overlay);
     state_.freshness = freshness;
     state_.age = age;

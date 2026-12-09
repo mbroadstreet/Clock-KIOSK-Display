@@ -7,6 +7,12 @@
 
 namespace clockdisplay {
 namespace {
+constexpr bool glyph_ids_sorted() {
+    for (std::size_t i = 1; i < std::size(baked::glyphs); ++i)
+        if (!(baked::glyphs[i - 1].id < baked::glyphs[i].id)) return false;
+    return true;
+}
+static_assert(glyph_ids_sorted(), "baked IDs must be strictly sorted for lookup");
 void tint(cairo_t* cr, Color rgb) { cairo_set_source_rgb(cr, rgb.r, rgb.g, rgb.b); }
 const baked::Glyph& glyph(std::string_view id) {
     const auto lookup = [](std::string_view name) {

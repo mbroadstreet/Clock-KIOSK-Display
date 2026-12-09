@@ -161,7 +161,8 @@ def generate(svg_dir):
            "struct Glyph { std::string_view id; const PathOp* ops; std::size_t size, cloud_end; Accent accent; bool even_odd; };\n"]
     glyphs = []
     svg = "{http://www.w3.org/2000/svg}"
-    for index, file in enumerate(sorted(svg_dir.glob("*.svg"))):
+    # The consumer binary-searches IDs, not filenames with a .svg suffix.
+    for index, file in enumerate(sorted(svg_dir.glob("*.svg"), key=lambda path: path.stem)):
         root = ET.parse(file).getroot()
         if (root.tag != svg + "svg" or len(root) != 1 or root[0].tag != svg + "path" or len(root[0]) or
                 root.get("viewBox", "").split() != ["0", "0", "30", "30"] or

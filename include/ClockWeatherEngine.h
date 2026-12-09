@@ -15,7 +15,9 @@ ClockSample local_sample(WallTime wall, MonoTime mono);
 class SystemClock final : public IClock { public: ClockSample sample() const override; };
 
 enum class Freshness { Fresh, Stale, Expired, Unavailable };
-enum class DirtyRegion : unsigned { None = 0, TimeOnly = 1, Toast = 2, Weather = 4, Overlay = 8, Full = 16 };
+enum class DirtyRegion : unsigned {
+    None = 0, TimeOnly = 1, Toast = 2, Weather = 4, Overlay = 8, Full = 16, Location = 32, Icons = 64
+};
 constexpr bool has(DirtyRegion all, DirtyRegion part) { return (static_cast<unsigned>(all) & static_cast<unsigned>(part)) != 0; }
 struct DisplayState {
     std::string time, date, toast, reload_status;

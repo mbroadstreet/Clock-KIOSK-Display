@@ -1,0 +1,7 @@
+{
+  "latitude": 47.66,
+  "longitude": -117.43,
+  "timezone": "America/Los_Angeles",
+  "current_units": {"temperature_2m": "\u00b0F", "wind_speed_10m": "mph"},
+  "current": {"time": "2026-12-09T04:15", "temperature_2m": 37, "weather_code": 2, "is_day": 0, "wind_speed_10m": 5}
+}

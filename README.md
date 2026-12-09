@@ -45,3 +45,17 @@ refreshed on the configured interval or by **W**, with no network requests.
 `--render-png`, `--render-time YYYY-MM-DDTHH:MM[:SS]` uses local time (set `TZ`
 for repeatability), or pass integer Unix epoch seconds. `--render-overlay`
 shows the F1 panel, and `--preset compact_text` selects the text-first layout.
+
+The synthetic Spokane fixture and its sparse config are in `tests/fixtures/`.
+From the repository root:
+
+```sh
+TZ=America/Los_Angeles ./build/clock-kiosk-display \
+  --config tests/fixtures/spokane-reference.conf --render-time 2026-12-09T04:15:50 \
+  --render-png build/spokane-preview.png
+python3 tools/check_zero_xlib.py build/clock-kiosk-display \
+  build/libclock_core.a build/libclock_view.a build/libclock_shell.a
+```
+
+The fixture is not live or derived weather data. The Xlib gate distinguishes
+direct symbol imports and direct links from distro-library transitive links.

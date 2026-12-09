@@ -202,6 +202,10 @@ std::vector<Rect> dirty_rects(Rect v, const DisplayState& state, const Config& c
     const auto l = solve_layout(v, cfg, state.compact);
     if (has(dirty, DirtyRegion::TimeOnly)) result.push_back(l.time);
     if (has(dirty, DirtyRegion::Weather)) result.push_back({v.x, l.band2.y, v.w, l.band2.h + l.band3.h});
+    else {
+        if (has(dirty, DirtyRegion::Location)) result.push_back(l.location);
+        if (has(dirty, DirtyRegion::Icons)) result.push_back(l.icons);
+    }
     if (has(dirty, DirtyRegion::Overlay)) result.push_back(overlay_rect(v));
     if (has(dirty, DirtyRegion::Toast)) result.push_back(toast_rect(v));
     return result;
