@@ -1,0 +1,11 @@
+build/
+out/
+*.o
+*.a
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.swp
+*.tmp
+*.png
+!tests/fixtures/**/*.png
