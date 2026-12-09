@@ -3,6 +3,7 @@
 M2 freezes this contract, configuration and build skeleton; it does not ship a
 native renderer, network provider, desktop adapter or production release. M3
 implements the engine, offline file provider, headless render and SDL shell.
+M3.5 refines only the offline display typography and layout below.
 M4 implements Open-Meteo, geocoding and the Studio controller adapter.
 
 ## Platform and gates
@@ -70,9 +71,14 @@ font is Liberation Sans. At reference size:
 
 | Band | Layout |
 |---|---|
-| 1 | 12 px top inset; centered `Liberation Sans Bold 32` time, `#4F6475` (`4:15:50 AM` example), above centered `Liberation Sans Bold 24` date, `#464C54` (`12/9/2026` example). Defaults show seconds, 12-hour time, no leading hour/month/day zero. |
-| 2 | 4 px side inset (472 px), HStack 34/32/34. Left: uppercase location (`SPOKANE`, bold 13 pt), `WEATHER` (regular 13 pt), `#757475`; `STALE` or `EXPIRED` directly underneath only when degraded, `#8d5126`. Center: Weather Icons vector glyph 44×44 px and optional offline moon glyph 22–24 px (`#5c5a80`). Right: current temperature 28 pt above lowercase WMO condition 11 pt, `#757475`. |
-| 3 | 4 px side inset (472 px), 10 px bottom inset; 0/3/5/7 equal-width columns, default 7. For `w < 360`, cap 7→5 at `300 ≤ w < 360` and cap to 3 at `w < 300`. Zero hides forecast; preserve other band placement. Assign remainder pixels to columns from left to right. Shade even zero-based columns with `rgba(50, 50, 50, 0.12)` over black; odd columns remain black. Each shows a three-letter English weekday derived from the daily ISO date, ~24×24 px glyph, high `#806f6e` and low `#717682`. |
+| 1 (109 px) | 12 px top inset; centered `Liberation Sans Bold 35` time, `#4F6475`, above centered `Liberation Sans Bold 24` date, `#464C54`. Place visible ink closer vertically while keeping the M3 time dirty rect unchanged (`x=0`, `y=12`, `480×55` at reference). Defaults show seconds, 12-hour time, no leading hour/month/day zero. |
+| 2A (63 px) | 4 px side inset (472 px). Center one group: weather glyph, 28 pt temperature above lowercase 11 pt WMO condition (`#757475`), and optional moon glyph (`#5c5a80`). Both icon boxes are 40×40 px with a shared vertical center; use 6 px gaps to the measured text block and 3 px between the text ink boxes. Compact centers the text without icon slots. |
+| 2B (26 px) | Same side insets. Center one regular 11 pt `SPOKANE WEATHER` line (`#757475`) with balanced visible space above and below. Add `· STALE` or `· EXPIRED` inline in `#8d5126` when degraded; entering Stale repaints only 2B for the badge and does not move 2A or 3. |
+| 3 (122 px) | 4 px side inset (472 px), 10 px bottom inset; 0/3/5/7 equal-width columns, default 7. For `w < 360`, cap 7→5 at `300 ≤ w < 360` and cap to 3 at `w < 300`. Zero hides forecast; preserve other band placement. Assign remainder pixels to columns from left to right. Shade even zero-based columns with `rgba(50, 50, 50, 0.12)` over black; odd columns remain black. Each shows a three-letter English weekday derived from the daily ISO date in regular `Liberation Sans 10` (`#757475`), ~24×24 px glyph, and 12 pt high `#806f6e` and low `#717682`. |
+
+On resize, round Band 2A proportionally within Band 2 and give the remaining
+pixels to Band 2B. Turning only the moon off removes its slot and re-centers the
+remaining weather group; configuration keys are defined in the INI schema.
 
 Draw glyphs via baked Cairo path data, not runtime SVG loads. Default semantic
 colors: sun `#8d5126`, moon `#5c5a80`, cloud `#828282`, rain `#446478`, snow

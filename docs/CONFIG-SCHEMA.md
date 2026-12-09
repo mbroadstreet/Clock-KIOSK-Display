@@ -20,7 +20,8 @@ fields are omitted rather than given empty values unless explicitly noted.
 | `display` | `show_seconds`, `use_24h` | `true`, `false` | Booleans |
 | `display` | `time_leading_zero`, `date_leading_zero` | `false`, `false` | Booleans; minutes/seconds always pad |
 | `display` | `margin_top_px` | `12` | Integer 0–64; must leave usable time/date space in live/reference viewport |
-| `display` | `time_size_pt`, `date_size_pt` | `32`, `24` | Integer 8–96; validate text extents |
+| `display` | `time_size_pt`, `date_size_pt` | `35`, `24` | Integer 8–96; bold `font_family` face. Validate visible ink in the time/date rectangles and line width in the live/reference viewport. |
+| `display` | `forecast_day_size_pt` | `10` | Integer 8–16; regular `font_family` face for weekday labels. High/low temperatures stay at 12 pt. |
 | `display` | `forecast_days` | `7` | `0`, `3`, `5`, `7`; responsive cap specified in Phase 2 spec |
 | `display` | `show_icons`, `show_moon_phase` | `true`, `true` | Booleans; moon also hidden when icons are off |
 | `display` | `moon_icon_style` | `outline` | `outline`, `alt` |

@@ -4,7 +4,7 @@
 #include <cmath>
 
 namespace clockdisplay {
-Layout solve_layout(Rect v, const Config& cfg, bool compact) {
+Layout solve_layout(Rect v, const Config& cfg) {
     Layout out;
     const int w = std::max(0, v.w), h = std::max(0, v.h);
     const int b1 = static_cast<int>(std::lround(h * (109.0 / 320))),
@@ -18,12 +18,9 @@ Layout solve_layout(Rect v, const Config& cfg, bool compact) {
     out.time = {v.x, v.y + top, w, time};
     out.date = {v.x, v.y + top + time, w, avail - time};
     const int inset = std::min(4, w / 2), inner = w - 2 * inset, x = v.x + inset;
-    const bool text_only = compact;
-    const int left = text_only ? inner / 2 : static_cast<int>(std::lround(inner * 0.34));
-    const int middle = text_only ? 0 : static_cast<int>(std::lround(inner * 0.32));
-    out.location = {x, out.band2.y, left, b2};
-    out.icons = {x + left, out.band2.y, middle, b2};
-    out.current = {x + left + middle, out.band2.y, inner - left - middle, b2};
+    const int a = static_cast<int>(std::lround(b2 * (63.0 / 89)));
+    out.band2a = {x, out.band2.y, inner, a};
+    out.band2b = {x, out.band2.y + a, inner, b2 - a};
     const int cols = std::min(cfg.visual.forecast_days, w < 300 ? 3 : w < 360 ? 5 : 7);
     int col_x = x;
     for (int i = 0; i < cols; ++i) {
@@ -32,6 +29,21 @@ Layout solve_layout(Rect v, const Config& cfg, bool compact) {
         col_x += col_w;
     }
     return out;
+}
+
+CurrentLayout solve_current_layout(Rect r, bool compact, bool show_moon, int text_width) {
+    if (compact) return {{}, r, {}};
+    const int n = show_moon ? 2 : 1;
+    const double scale = std::clamp(r.h / 63.0, 0.0, 1.0);
+    const int side = std::min(static_cast<int>(std::lround(40 * scale)), r.w / (n + 2));
+    const int gap = side > 0 ? std::min(static_cast<int>(std::lround(6 * scale)), side / 2) : 0;
+    const int w = std::clamp(text_width, 0, r.w - n * (side + gap));
+    const int x = r.x + (r.w - w - n * (side + gap)) / 2;
+    const int y = r.y + (r.h - side) / 2;
+    const Rect weather{x, y, side, side};
+    const Rect text{x + side + gap, r.y, w, r.h};
+    const Rect moon = show_moon ? Rect{text.x + text.w + gap, y, side, side} : Rect{};
+    return {weather, text, moon};
 }
 
 double clock_font_scale(Rect v) { return std::clamp(v.h / 320.0, 0.1, 1.0); }

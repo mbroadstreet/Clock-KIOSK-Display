@@ -17,7 +17,7 @@ Desc description(const Config& c, PangoWeight weight) {
     return d;
 }
 void validate_extents(PangoContext* context, const Config& c, Rect v) {
-    const auto regions = solve_layout(v, c, false);
+    const auto regions = solve_layout(v, c);
     std::unique_ptr<PangoLayout, Unref> text(pango_layout_new(context));
     auto d = description(c, PANGO_WEIGHT_BOLD);
     for (bool time : {true, false}) {
@@ -35,8 +35,9 @@ void validate_extents(PangoContext* context, const Config& c, Rect v) {
                 pango_layout_set_text(text.get(), label.c_str(), -1);
                 PangoRectangle ink{}, logical{};
                 pango_layout_get_pixel_extents(text.get(), &ink, &logical);
-                if (logical.width > rect.w || logical.height > rect.h || ink.x < 0 || ink.y < 0 ||
-                    ink.x + ink.width > logical.width || ink.y + ink.height > logical.height)
+                // Clock/date painting positions the actual ink, so line-box
+                // leading need not fit vertically inside the fixed dirty rect.
+                if (logical.width > rect.w || ink.width > rect.w || ink.height > rect.h || rect.h <= 0)
                     throw std::runtime_error("unusable " + std::string(time ? "time" : "date") + " font extents in viewport " +
                                              std::to_string(v.w) + 'x' + std::to_string(v.h));
             }

@@ -13,13 +13,15 @@ void defaults() {
     const auto config = load_config({});
     const auto c = config.select(config.initial);
     CHECK(c.width == 480 && c.height == 320 && c.fullscreen);
-    CHECK(c.visual.font_family == "Liberation Sans" && c.visual.time_size_pt == 32 && c.visual.date_size_pt == 24);
+    CHECK(c.visual.font_family == "Liberation Sans" && c.visual.time_size_pt == 35 && c.visual.date_size_pt == 24);
+    CHECK(c.visual.forecast_day_size_pt == 10);
     CHECK(c.visual.show_seconds && !c.visual.use_24h && !c.visual.time_leading_zero && !c.visual.date_leading_zero);
     CHECK(c.location_label == "Spokane" && c.latitude == 47.6588 && c.longitude == -117.4260);
     CHECK(c.visual.forecast_days == 7 && !c.weather_file && c.temperature_unit == TemperatureUnit::Fahrenheit);
     CHECK(c.poll_seconds == 1500 && c.refresh_cooldown_seconds == 60);
     CHECK(c.visual.palette.time.r == 79.0 / 255 && c.visual.palette.background.r == 0);
     CHECK(prepare_fonts(c, {0, 0, c.width, c.height}));
+    CHECK(prepare_fonts(c, {0, 0, 240, 160}));
 }
 void strict_ini() {
     Workspace w;
@@ -31,6 +33,8 @@ void strict_ini() {
     rejects([&] { parse(w, "[window]\nwidth=239\n"); }, "out-of-range");
     rejects([&] { parse(w, "[window]\nfullscreen=True\n"); }, "expected true or false");
     rejects([&] { parse(w, "[palette]\ntime=#0g0000\n"); }, "#RRGGBB");
+    rejects([&] { parse(w, "[display]\nforecast_day_size_pt=17\n"); }, "out-of-range integer");
+    CHECK(parse(w, "[preset.compact_text]\nforecast_day_size_pt=11\n").select("compact_text").visual.forecast_day_size_pt == 11);
     rejects([&] { parse(w, "\xef\xbb\xbf[display]\n"); }, "BOM");
     rejects([&] { parse(w, "[location]\nlabel=\xc0\xaf\n"); }, "UTF-8");
     rejects([&] { parse(w, "[display]\rshow_icons=false\n"); }, "unexpected CR");

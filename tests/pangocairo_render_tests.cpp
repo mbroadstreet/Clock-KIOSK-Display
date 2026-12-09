@@ -121,7 +121,7 @@ void dirty_time_pixels() {
         CHECK(dirty == DirtyRegion::TimeOnly);
         const auto regions = dirty_rects(viewport, e.state(), e.config(), dirty);
         CHECK(regions.size() == 1);
-        const auto r = regions.front(), expected = solve_layout(viewport, c, false).time;
+        const auto r = regions.front(), expected = solve_layout(viewport, c).time;
         CHECK(r.x == expected.x && r.y == expected.y && r.w == expected.w && r.h == expected.h);
         cairo_rectangle(partial.cr.get(), r.x, r.y, r.w, r.h);
         cairo_clip(partial.cr.get());
@@ -141,7 +141,7 @@ void modes_and_freshness() {
     ClockWeatherEngine e(t, c, attributed);
     const auto fresh = draw_frame(view, e);
     e.toggle_compact();
-    CHECK(draw_frame(view, e) != fresh && solve_layout(viewport, c, e.state().compact).icons.w == 0);
+    CHECK(draw_frame(view, e) != fresh && e.state().compact);
     e.toggle_compact(); e.toggle_overlay();
     const auto credited = draw_frame(view, e);
     CHECK(credited != fresh);
@@ -170,7 +170,7 @@ void badge_dirty_pixels() {
     t.advance(milliseconds(1)); e.tick();
     const auto dirty = e.take_dirty();
     const auto rects = dirty_rects(viewport, e.state(), e.config(), dirty);
-    const auto expected = solve_layout(viewport, c, false).location;
+    const auto expected = solve_layout(viewport, c).band2b;
     CHECK(rects.size() == 2 && has(dirty, DirtyRegion::TimeOnly) && has(dirty, DirtyRegion::Location));
     CHECK(rects.back().x == expected.x && rects.back().y == expected.y && rects.back().w == expected.w && rects.back().h == expected.h);
     for (const auto r : rects) {
@@ -181,6 +181,83 @@ void badge_dirty_pixels() {
         cairo_restore(partial.cr.get());
     }
     CHECK(partial.pixels() == draw_frame(view, e));
+    auto stale = e.state();
+    auto fresh = stale;
+    fresh.freshness = Freshness::Fresh;
+    Image a, b;
+    view.render(a.cr.get(), viewport, fresh, c);
+    view.render(b.cr.get(), viewport, stale, c);
+    const auto pa = a.pixels(), pb = b.pixels();
+    CHECK(pa != pb);
+    for (int y = 0; y < viewport.h; ++y) for (int x = 0; x < viewport.w; ++x) {
+        const bool in_band2b = y >= expected.y && y < expected.y + expected.h && x >= expected.x && x < expected.x + expected.w;
+        if (!in_band2b) CHECK(pa[y * viewport.w + x] == pb[y * viewport.w + x]);
+    }
+}
+Rect drawn_ink(const std::vector<std::uint32_t>& px, int stride, Rect r) {
+    int left = r.x + r.w, right = r.x, top = r.y + r.h, bottom = r.y;
+    for (int y = r.y; y < r.y + r.h; ++y) for (int x = r.x; x < r.x + r.w; ++x) {
+        if ((px[y * stride + x] & 255u) < 16) continue;
+        left = std::min(left, x); right = std::max(right, x + 1);
+        top = std::min(top, y); bottom = std::max(bottom, y + 1);
+    }
+    return {left, top, std::max(0, right - left), std::max(0, bottom - top)};
+}
+Rect reference_ink(const char* label, const char* font) {
+    Image image(480, 62);
+    auto* layout = pango_cairo_create_layout(image.cr.get());
+    auto* desc = pango_font_description_from_string(font);
+    pango_cairo_context_set_resolution(pango_layout_get_context(layout), 96);
+    pango_layout_set_font_description(layout, desc);
+    pango_layout_set_text(layout, label, -1);
+    cairo_set_source_rgb(image.cr.get(), 0.46, 0.46, 0.46);
+    pango_cairo_show_layout(image.cr.get(), layout);
+    pango_font_description_free(desc);
+    g_object_unref(layout);
+    return drawn_ink(image.pixels(), image.w, {0, 0, image.w, image.h});
+}
+void typography() {
+    FakeClock t;
+    t.wall = utc(2026, 12, 29, 12, 59, 59);
+    const Config c;
+    const ClockView view(prepare_fonts(c, viewport));
+    ClockWeatherEngine e(t, c, snapshot(t));
+    CHECK(e.state().time == "12:59:59 PM" && e.state().date == "12/29/2026");
+    const auto l = solve_layout(viewport, c);
+    const auto normal = draw_frame(view, e);
+    const auto time = drawn_ink(normal, viewport.w, l.time), date = drawn_ink(normal, viewport.w, l.date);
+    const auto want_time = reference_ink("12:59:59 PM", "Liberation Sans Bold 35");
+    const auto want_date = reference_ink("12/29/2026", "Liberation Sans Bold 24");
+    CHECK(time.w > 0 && date.w > 0 && std::abs(time.w - want_time.w) <= 2 && std::abs(time.h - want_time.h) <= 1);
+    CHECK(std::abs(date.w - want_date.w) <= 2 && std::abs(date.h - want_date.h) <= 1);
+    CHECK(date.y - (time.y + time.h) > 0 && date.y - (time.y + time.h) < 20);
+    const auto first = l.forecast.front();
+    const auto day = drawn_ink(normal, viewport.w, {first.x, first.y + 12, first.w, 21});
+    const auto want_day = reference_ink("Wed", "Liberation Sans 10");
+    CHECK(day.w > 0 && std::abs(day.w - want_day.w) <= 1 && std::abs(day.h - want_day.h) <= 1);
+
+    e.toggle_compact();
+    const auto compact = draw_frame(view, e);
+    const auto a = drawn_ink(compact, viewport.w, l.band2a), b = drawn_ink(compact, viewport.w, l.band2b);
+    CHECK(a.h > 0 && std::abs(2 * a.x + a.w - 480) <= 2);
+    CHECK(b.h > 0 && std::abs(2 * b.x + b.w - 480) <= 3);
+    CHECK(std::abs((b.y - a.y - a.h) - (l.band3.y - b.y - b.h)) <= 4);
+    // A 40 px icon box is not 40 px of SVG ink: verify that both flank
+    // regions are painted in standard mode and clear in compact mode.
+    const Rect left{l.band2a.x, a.y, a.x - l.band2a.x, a.h};
+    const Rect right{a.x + a.w, a.y, l.band2a.x + l.band2a.w - a.x - a.w, a.h};
+    for (const auto side : {left, right}) {
+        CHECK(drawn_ink(normal, viewport.w, side).w > 0);
+        CHECK(drawn_ink(compact, viewport.w, side).w == 0);
+    }
+    const auto wanted_temp = reference_ink("37\u00b0F", "Liberation Sans 28");
+    const auto wanted_condition = reference_ink("scattered clouds", "Liberation Sans 11");
+    const auto first_line = drawn_ink(compact, viewport.w, {a.x, a.y, a.w, wanted_temp.h + 1});
+    const int next_y = a.y + wanted_temp.h + 1;
+    const auto second_line = drawn_ink(compact, viewport.w, {a.x, next_y, a.w, a.y + a.h - next_y});
+    CHECK(std::abs(first_line.w - wanted_temp.w) <= 1 && std::abs(first_line.h - wanted_temp.h) <= 1);
+    CHECK(std::abs(second_line.w - wanted_condition.w) <= 1 && std::abs(second_line.h - wanted_condition.h) <= 1);
+    CHECK(second_line.y - first_line.y - first_line.h >= 2 && second_line.y - first_line.y - first_line.h <= 5);
 }
 void dummy_sdl() {
     FakeClock t;
@@ -208,6 +285,7 @@ int main(int argc, char** argv) {
     return run({{"all WMO families and day/night choices", weather_glyphs}, {"audited tone boundaries and interior holes", tone_and_fill},
                 {"28 plus 28 lunar slots and upstream quirk", moons}, {"time-only pixel parity including F1 overlay", dirty_time_pixels},
                 {"compact, overlay attribution and freshness states", modes_and_freshness},
-                {"stale badge repaints only the affected weather column", badge_dirty_pixels},
+                {"M3.5 font sizes, widest labels and centered ink spacing", typography},
+                {"inline stale badge only repaints Band 2B", badge_dirty_pixels},
                 {"SDL dummy startup, keys and clean exit", dummy_sdl}});
 }
