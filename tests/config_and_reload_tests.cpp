@@ -20,6 +20,7 @@ void defaults() {
     CHECK(c.visual.forecast_days == 7 && !c.weather_file && c.temperature_unit == TemperatureUnit::Fahrenheit);
     CHECK(c.poll_seconds == 1500 && c.refresh_cooldown_seconds == 60);
     CHECK(c.visual.palette.time.r == 79.0 / 255 && c.visual.palette.background.r == 0);
+    CHECK(c.visual.palette.date.b == 92.0 / 255 && c.visual.palette.weather_location.b == 86.0 / 255);
     CHECK(prepare_fonts(c, {0, 0, c.width, c.height}));
     CHECK(prepare_fonts(c, {0, 0, 240, 160}));
 }
@@ -33,6 +34,12 @@ void strict_ini() {
     rejects([&] { parse(w, "[window]\nwidth=239\n"); }, "out-of-range");
     rejects([&] { parse(w, "[window]\nfullscreen=True\n"); }, "expected true or false");
     rejects([&] { parse(w, "[palette]\ntime=#0g0000\n"); }, "#RRGGBB");
+    rejects([&] { parse(w, "[colors]\nweather_location=blue\n"); }, "#RRGGBB");
+    const auto palette = parse(w, "[palette]\nweather_text=#abcdef\n[colors]\nweather_location=#123456\nweather_high=#654321\n").base.visual.palette;
+    CHECK(palette.weather_location.b == 86.0 / 255 && palette.weather_location.r == 18.0 / 255);
+    CHECK(palette.weather_text.r == 171.0 / 255 && palette.forecast_high.r == 101.0 / 255);
+    rejects([&] { parse(w, "[palette]\nforecast_high=#112233\n[colors]\nweather_high=#445566\n"); }, "duplicate semantic palette key");
+    CHECK(parse(w, "[preset.studio_dark]\ncolors.weather_location=#010203\n").select("studio_dark").visual.palette.weather_location.b == 3.0 / 255);
     rejects([&] { parse(w, "[display]\nforecast_day_size_pt=17\n"); }, "out-of-range integer");
     CHECK(parse(w, "[preset.compact_text]\nforecast_day_size_pt=11\n").select("compact_text").visual.forecast_day_size_pt == 11);
     rejects([&] { parse(w, "\xef\xbb\xbf[display]\n"); }, "BOM");

@@ -18,7 +18,7 @@ Layout solve_layout(Rect v, const Config& cfg) {
     out.time = {v.x, v.y + top, w, time};
     out.date = {v.x, v.y + top + time, w, avail - time};
     const int inset = std::min(4, w / 2), inner = w - 2 * inset, x = v.x + inset;
-    const int a = static_cast<int>(std::lround(b2 * (63.0 / 89)));
+    const int a = static_cast<int>(std::lround(b2 * (26.0 / 89)));
     out.band2a = {x, out.band2.y, inner, a};
     out.band2b = {x, out.band2.y + a, inner, b2 - a};
     const int cols = std::min(cfg.visual.forecast_days, w < 300 ? 3 : w < 360 ? 5 : 7);

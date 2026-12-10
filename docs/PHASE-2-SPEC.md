@@ -71,14 +71,24 @@ font is Liberation Sans. At reference size:
 
 | Band | Layout |
 |---|---|
-| 1 (109 px) | 12 px top inset; centered `Liberation Sans Bold 35` time, `#4F6475`, above centered `Liberation Sans Bold 24` date, `#464C54`. Place visible ink closer vertically while keeping the M3 time dirty rect unchanged (`x=0`, `y=12`, `480×55` at reference). Defaults show seconds, 12-hour time, no leading hour/month/day zero. |
-| 2A (63 px) | 4 px side inset (472 px). Center one group: weather glyph, 28 pt temperature above lowercase 11 pt WMO condition (`#757475`), and optional moon glyph (`#5c5a80`). Both icon boxes are 40×40 px with a shared vertical center; use 6 px gaps to the measured text block and 3 px between the text ink boxes. Compact centers the text without icon slots. |
-| 2B (26 px) | Same side insets. Center one regular 11 pt `SPOKANE WEATHER` line (`#757475`) with balanced visible space above and below. Add `· STALE` or `· EXPIRED` inline in `#8d5126` when degraded; entering Stale repaints only 2B for the badge and does not move 2A or 3. |
-| 3 (122 px) | 4 px side inset (472 px), 10 px bottom inset; 0/3/5/7 equal-width columns, default 7. For `w < 360`, cap 7→5 at `300 ≤ w < 360` and cap to 3 at `w < 300`. Zero hides forecast; preserve other band placement. Assign remainder pixels to columns from left to right. Shade even zero-based columns with `rgba(50, 50, 50, 0.12)` over black; odd columns remain black. Each shows a three-letter English weekday derived from the daily ISO date in regular `Liberation Sans 10` (`#757475`), ~24×24 px glyph, and 12 pt high `#806f6e` and low `#717682`. |
+| 1 (109 px) | 12 px top inset; centered `Liberation Sans Bold 35` time, `#4F6475`, above centered `Liberation Sans Bold 24` date, `#464C5C`. Place visible ink closer vertically while keeping the M3 time dirty rect unchanged (`x=0`, `y=12`, `480×55` at reference). Defaults show seconds, 12-hour time, no leading hour/month/day zero. |
+| 2A Header (26 px) | 4 px side inset (472 px). Center one regular 11 pt `SPOKANE WEATHER` line (`#464C56`, `weather_location`). Add `· STALE` or `· EXPIRED` inline in `#8d5126` when degraded; entering Stale repaints only 2A for the badge, without moving 2B or 3. |
+| 2B Current (63 px) | Same insets. Center the weather glyph, the 28 pt temperature over the lowercase 11 pt condition (`#757475`), and the optional moon glyph (`#5c5a80`). Both icons use 40×40 px boxes on the same centerline, 6 px from the text block. The text ink gap is 5 px, up from 3 px in M3.5, and scales with viewport height. Compact centers the text without icon slots. |
+| 3 (122 px) | 4 px side inset (472 px), 10 px bottom inset; 0/3/5/7 equal-width columns, default 7. For `w < 360`, cap 7→5 at `300 ≤ w < 360` and cap to 3 at `w < 300`. Zero hides forecast; preserve other band placement. Assign remainder pixels to columns from left to right. Shade even zero-based columns with `rgba(50, 50, 50, 0.12)` over black; odd columns remain black. Each shows a three-letter English weekday derived from the daily ISO date in regular `Liberation Sans 10` (`#757475`), ~24×24 px glyph, and 12 pt high `#806f6e` and low `#717682`. Append `°F` or `°C` to each value according to its units. |
 
 On resize, round Band 2A proportionally within Band 2 and give the remaining
 pixels to Band 2B. Turning only the moon off removes its slot and re-centers the
 remaining weather group; configuration keys are defined in the INI schema.
+
+The time, date and location header use a stepped blue-grey palette (`#4F6475`,
+`#464C5C`, `#464C56`); these are separate solid colors, not a per-glyph gradient.
+In each forecast temperature use one centered Pango layout. Digits and the
+UTF-8 degree sign use the high/low base color; only the trailing ASCII unit
+byte receives a foreground attribute. Derive this tint in sRGB HSL: preserve
+hue (0 for achromatic input), set `L' = 0.80 L`, and set
+`S' = 1 - 0.90 (1 - S)`. Default suffix colors round to `#6F514F` and
+`#515B71`; palette overrides are applied before deriving the tint. Unavailable
+values remain placeholders without a suffix.
 
 Draw glyphs via baked Cairo path data, not runtime SVG loads. Default semantic
 colors: sun `#8d5126`, moon `#5c5a80`, cloud `#828282`, rain `#446478`, snow

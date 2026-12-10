@@ -83,11 +83,16 @@ Color color(const S& s) {
 }
 const std::map<S, Color Palette::*> colors = {
     {"background", &Palette::background}, {"time", &Palette::time}, {"date", &Palette::date},
-    {"weather_text", &Palette::weather_text}, {"weather_badge", &Palette::weather_badge},
+    {"weather_location", &Palette::weather_location}, {"weather_text", &Palette::weather_text}, {"weather_badge", &Palette::weather_badge},
     {"forecast_high", &Palette::forecast_high}, {"forecast_low", &Palette::forecast_low},
     {"icon_sun", &Palette::icon_sun}, {"icon_moon", &Palette::icon_moon}, {"icon_cloud", &Palette::icon_cloud},
     {"icon_rain", &Palette::icon_rain}, {"icon_snow", &Palette::icon_snow}
 };
+S palette_key(const S& key) {
+    if (key == "weather_high") return "forecast_high";
+    if (key == "weather_low") return "forecast_low";
+    return key;
+}
 void visual_value(Visual& v, const S& canonical, const S& value) {
     auto key = canonical.substr(canonical.find('.') + 1);
     if (canonical.compare(0, 8, "palette.") == 0) {
@@ -131,7 +136,7 @@ std::vector<S> preset_order(const S& value) {
 }
 struct Parser {
     ConfigSet result;
-    std::set<S> sections, keys;
+    std::set<S> sections, keys, palette_keys;
     S section;
     bool latitude = false, longitude = false, label = false, initial = false;
     void line(const S& s) {
@@ -139,7 +144,7 @@ struct Parser {
         if (s.front() == '[') {
             if (s.back() != ']') bad("malformed section");
             section = trim(SV(s).substr(1, s.size() - 2));
-            if (section != "window" && section != "display" && section != "palette" && section != "location" &&
+            if (section != "window" && section != "display" && section != "palette" && section != "colors" && section != "location" &&
                 section != "weather" && section != "presets" && !(section.compare(0, 7, "preset.") == 0 && id(section.substr(7)))) bad("unknown section");
             if (!sections.insert(section).second) bad("duplicate section");
             keys.clear();
@@ -157,10 +162,16 @@ struct Parser {
     }
     void assign(const S& k, const S& v) {
         auto& c = result.base;
-        if (section == "display" || section == "palette") visual_value(c.visual, section + '.' + k, v);
-        else if (section.compare(0, 7, "preset.") == 0) {
+        if (section == "display") visual_value(c.visual, section + '.' + k, v);
+        else if (section == "palette" || section == "colors") {
+            const auto key = palette_key(k);
+            if (!palette_keys.insert(key).second) bad("duplicate semantic palette key");
+            visual_value(c.visual, "palette." + key, v);
+        } else if (section.compare(0, 7, "preset.") == 0) {
             auto canonical = k;
-            if (k.find('.') == S::npos) canonical = (colors.count(k) ? "palette." : "display.") + k;
+            if (k.find('.') == S::npos) canonical = colors.count(palette_key(k)) ? "palette." + palette_key(k) : "display." + k;
+            else if (k.compare(0, 7, "colors.") == 0) canonical = "palette." + palette_key(k.substr(7));
+            else if (k.compare(0, 8, "palette.") == 0) canonical = "palette." + palette_key(k.substr(8));
             if (canonical == "display.locale") bad("locale cannot be overridden by a preset");
             Visual syntax;
             visual_value(syntax, canonical, v);

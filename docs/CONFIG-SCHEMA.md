@@ -21,14 +21,15 @@ fields are omitted rather than given empty values unless explicitly noted.
 | `display` | `time_leading_zero`, `date_leading_zero` | `false`, `false` | Booleans; minutes/seconds always pad |
 | `display` | `margin_top_px` | `12` | Integer 0–64; must leave usable time/date space in live/reference viewport |
 | `display` | `time_size_pt`, `date_size_pt` | `35`, `24` | Integer 8–96; bold `font_family` face. Validate visible ink in the time/date rectangles and line width in the live/reference viewport. |
-| `display` | `forecast_day_size_pt` | `10` | Integer 8–16; regular `font_family` face for weekday labels. High/low temperatures stay at 12 pt. |
+| `display` | `forecast_day_size_pt` | `10` | Integer 8–16; regular `font_family` face for weekday labels. High/low temperatures stay at 12 pt, with `F` or `C` after the degree sign. The suffix tint is derived from each high/low color as specified in Phase 2. |
 | `display` | `forecast_days` | `7` | `0`, `3`, `5`, `7`; responsive cap specified in Phase 2 spec |
 | `display` | `show_icons`, `show_moon_phase` | `true`, `true` | Booleans; moon also hidden when icons are off |
 | `display` | `moon_icon_style` | `outline` | `outline`, `alt` |
 | `display` | `icon_color_mode` | `twotone` | `twotone`, `single` |
 | `display` | `toast_seconds` | `4` | Integer 1–30, steady-clock deadline |
-| `palette` | `background`, `time`, `date`, `weather_text` | `#000000`, `#4F6475`, `#464C54`, `#757475` | Exact `#RRGGBB`, hex case-insensitive |
-| `palette` | `weather_badge`, `forecast_high`, `forecast_low` | `#8d5126`, `#806f6e`, `#717682` | Same color grammar |
+| `palette` | `background`, `time`, `date`, `weather_text`, `weather_location` | `#000000`, `#4F6475`, `#464C5C`, `#757475`, `#464C56` | Exact `#RRGGBB`, hex case-insensitive |
+| `palette` | `weather_badge`, `forecast_high`, `forecast_low` | `#8d5126`, `#806f6e`, `#717682` | Same color grammar; `weather_high` and `weather_low` are aliases for `forecast_high` and `forecast_low`. |
+| `colors` | Same keys as `palette` | Same defaults | Both sections may coexist; duplicate semantic keys across both are invalid. Use `weather_location` for the Band 2A header only. |
 | `palette` | `icon_sun`, `icon_moon`, `icon_cloud`, `icon_rain`, `icon_snow` | `#8d5126`, `#5c5a80`, `#828282`, `#446478`, `#b7b6b7` | Same color grammar |
 | `location` | `mode` | `coordinates` | `coordinates`, `query` |
 | `location` | `latitude`, `longitude` | `47.6588`, `-117.4260` in coordinate mode when neither supplied | Pair only; finite within ±90°, ±180°. Explicit pair wins in any mode. No implicit pair in query mode |
@@ -43,7 +44,7 @@ fields are omitted rather than given empty values unless explicitly noted.
 | `weather` | `commercial_redistribution` | `false` | Boolean policy gate; `true` must not enable the public non-commercial endpoint |
 | `presets` | `order` | `studio_dark,compact_text` | Ordered comma-separated unique IDs (`[a-z][a-z0-9_]{0,31}`), max 16, empty disables cycling |
 | `presets` | `initial` | First effective ID (`studio_dark` by default) | Omit for first; otherwise an ID in `order`; invalid when order is empty |
-| `preset.<id>` | Visual overrides | Compiled `studio_dark` is base restore; `compact_text` disables icons | Any `display` key except `locale`, and any `palette` key, unqualified or with `display.` / `palette.` qualifier. Duplicate semantic keys invalid. Define each custom ID listed |
+| `preset.<id>` | Visual overrides | Compiled `studio_dark` is base restore; `compact_text` disables icons | Any `display` key except `locale`, and any palette key, unqualified or with `display.` / `palette.` / `colors.` qualifier. Duplicate semantic keys invalid. Define each custom ID listed |
 
 Start with compiled defaults and built-in presets. Load an explicit `--config`,
 or discover `config/clock-kiosk-display.conf` relative to startup CWD if it exists.

@@ -13,7 +13,7 @@ struct Color {
         : r((rgb >> 16 & 255) / 255.0), g((rgb >> 8 & 255) / 255.0), b((rgb & 255) / 255.0) {}
 };
 struct Palette {
-    Color background{0x000000}, time{0x4f6475}, date{0x464c54}, weather_text{0x757475};
+    Color background{0x000000}, time{0x4f6475}, date{0x464c5c}, weather_text{0x757475}, weather_location{0x464c56};
     Color weather_badge{0x8d5126}, forecast_high{0x806f6e}, forecast_low{0x717682};
     Color icon_sun{0x8d5126}, icon_moon{0x5c5a80}, icon_cloud{0x828282}, icon_rain{0x446478}, icon_snow{0xb7b6b7};
 };

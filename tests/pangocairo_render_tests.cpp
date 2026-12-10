@@ -170,7 +170,7 @@ void badge_dirty_pixels() {
     t.advance(milliseconds(1)); e.tick();
     const auto dirty = e.take_dirty();
     const auto rects = dirty_rects(viewport, e.state(), e.config(), dirty);
-    const auto expected = solve_layout(viewport, c).band2b;
+    const auto expected = solve_layout(viewport, c).band2a;
     CHECK(rects.size() == 2 && has(dirty, DirtyRegion::TimeOnly) && has(dirty, DirtyRegion::Location));
     CHECK(rects.back().x == expected.x && rects.back().y == expected.y && rects.back().w == expected.w && rects.back().h == expected.h);
     for (const auto r : rects) {
@@ -238,14 +238,14 @@ void typography() {
 
     e.toggle_compact();
     const auto compact = draw_frame(view, e);
-    const auto a = drawn_ink(compact, viewport.w, l.band2a), b = drawn_ink(compact, viewport.w, l.band2b);
+    const auto a = drawn_ink(compact, viewport.w, l.band2b), b = drawn_ink(compact, viewport.w, l.band2a);
     CHECK(a.h > 0 && std::abs(2 * a.x + a.w - 480) <= 2);
     CHECK(b.h > 0 && std::abs(2 * b.x + b.w - 480) <= 3);
-    CHECK(std::abs((b.y - a.y - a.h) - (l.band3.y - b.y - b.h)) <= 4);
+    CHECK(b.y >= l.band2a.y && b.y + b.h < a.y && a.y + a.h < l.band3.y);
     // A 40 px icon box is not 40 px of SVG ink: verify that both flank
     // regions are painted in standard mode and clear in compact mode.
-    const Rect left{l.band2a.x, a.y, a.x - l.band2a.x, a.h};
-    const Rect right{a.x + a.w, a.y, l.band2a.x + l.band2a.w - a.x - a.w, a.h};
+    const Rect left{l.band2b.x, a.y, a.x - l.band2b.x, a.h};
+    const Rect right{a.x + a.w, a.y, l.band2b.x + l.band2b.w - a.x - a.w, a.h};
     for (const auto side : {left, right}) {
         CHECK(drawn_ink(normal, viewport.w, side).w > 0);
         CHECK(drawn_ink(compact, viewport.w, side).w == 0);
@@ -257,7 +257,86 @@ void typography() {
     const auto second_line = drawn_ink(compact, viewport.w, {a.x, next_y, a.w, a.y + a.h - next_y});
     CHECK(std::abs(first_line.w - wanted_temp.w) <= 1 && std::abs(first_line.h - wanted_temp.h) <= 1);
     CHECK(std::abs(second_line.w - wanted_condition.w) <= 1 && std::abs(second_line.h - wanted_condition.h) <= 1);
-    CHECK(second_line.y - first_line.y - first_line.h >= 2 && second_line.y - first_line.y - first_line.h <= 5);
+    CHECK(second_line.y - first_line.y - first_line.h >= 4 && second_line.y - first_line.y - first_line.h <= 7);
+}
+bool has_ink_color(const std::vector<std::uint32_t>& pixels, Rect box, unsigned rgb) {
+    for (int y = box.y; y < box.y + box.h; ++y) for (int x = box.x; x < box.x + box.w; ++x) {
+        const auto p = pixels[y * viewport.w + x];
+        const auto near = [&](unsigned shift) {
+            return std::abs(int((p >> shift) & 255) - int((rgb >> shift) & 255)) <= 1;
+        };
+        if (near(0) && near(8) && near(16)) return true;
+    }
+    return false;
+}
+std::vector<std::uint32_t> reference_temperature(Rect box, const char* value, unsigned rgb, unsigned suffix, bool zebra) {
+    Image img(box.w, box.h);
+    const double bg = zebra ? 50.0 * 0.12 / 255 : 0;
+    cairo_set_source_rgb(img.cr.get(), bg, bg, bg);
+    cairo_paint(img.cr.get());
+    auto* layout = pango_cairo_create_layout(img.cr.get());
+    pango_cairo_context_set_resolution(pango_layout_get_context(layout), 96);
+    auto* desc = pango_font_description_from_string("Liberation Sans 12");
+    pango_layout_set_font_description(layout, desc);
+    pango_font_description_free(desc);
+    pango_layout_set_text(layout, value, -1);
+    pango_layout_set_width(layout, box.w * PANGO_SCALE);
+    pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
+    auto* list = pango_attr_list_new();
+    auto* attr = pango_attr_foreground_new((suffix >> 16) * 257, ((suffix >> 8) & 255) * 257, (suffix & 255) * 257);
+    attr->start_index = static_cast<guint>(std::strlen(value) - 1);
+    attr->end_index = attr->start_index + 1;
+    pango_attr_list_insert(list, attr);
+    pango_layout_set_attributes(layout, list);
+    pango_attr_list_unref(list);
+    int height = 0;
+    pango_layout_get_pixel_size(layout, nullptr, &height);
+    cairo_set_source_rgb(img.cr.get(), (rgb >> 16) / 255.0, ((rgb >> 8) & 255) / 255.0, (rgb & 255) / 255.0);
+    cairo_move_to(img.cr.get(), 0, (box.h - height) / 2);
+    pango_cairo_show_layout(img.cr.get(), layout);
+    g_object_unref(layout);
+    return img.pixels();
+}
+void forecast_units() {
+    FakeClock t;
+    for (bool metric : {false, true}) {
+        Config c;
+        c.temperature_unit = metric ? TemperatureUnit::Celsius : TemperatureUnit::Fahrenheit;
+        auto s = std::make_shared<WeatherSnapshot>(*snapshot(t));
+        s->units = c.temperature_unit;
+        for (auto& day : s->daily) { day.high = 105; day.low = -12; }
+        for (bool custom : {false, true}) {
+            const unsigned high = custom ? 0x4c9b2a : 0x806f6e, low = custom ? 0x592dbd : 0x717682;
+            const unsigned high_unit = custom ? 0x3b7f1e : 0x6f514f, low_unit = custom ? 0x46209b : 0x515b71;
+            c.visual.palette.forecast_high = Color{high}; c.visual.palette.forecast_low = Color{low};
+            const ClockView view(prepare_fonts(c, viewport));
+            const ClockWeatherEngine engine(t, c, s);
+            const auto px = draw_frame(view, engine);
+            const auto l = solve_layout(viewport, c);
+            CHECK(has_ink_color(px, l.date, 0x464c5c));
+            CHECK(has_ink_color(px, l.band2a, 0x464c56));
+            CHECK(has_ink_color(px, l.band2b, 0x757475));
+            const auto hi = reference_ink(metric ? "105\u00b0C" : "105\u00b0F", "Liberation Sans 12");
+            const auto lo = reference_ink(metric ? "-12\u00b0C" : "-12\u00b0F", "Liberation Sans 12");
+            for (std::size_t i = 0; i < l.forecast.size(); ++i) {
+                const auto col = l.forecast[i];
+                const Rect high_row{col.x, col.y + 57, col.w, 21}, low_row{col.x, col.y + 78, col.w, 21};
+                for (bool is_high : {true, false}) {
+                    const auto box = is_high ? high_row : low_row, expected = is_high ? hi : lo;
+                    const auto ink = drawn_ink(px, viewport.w, box);
+                    CHECK(std::abs(ink.w - expected.w) <= 2 && std::abs(ink.h - expected.h) <= 1);
+                    CHECK(ink.x > box.x && ink.x + ink.w < box.x + box.w);
+                    const auto label = is_high ? (metric ? "105\u00b0C" : "105\u00b0F") : (metric ? "-12\u00b0C" : "-12\u00b0F");
+                    const auto ref = reference_temperature(box, label, is_high ? high : low, is_high ? high_unit : low_unit, i % 2 == 0);
+                    for (int y = 0; y < box.h; ++y) for (int x = 0; x < box.w; ++x) {
+                        const auto actual = px[(box.y + y) * viewport.w + box.x + x], wanted = ref[y * box.w + x];
+                        for (const unsigned shift : {0, 8, 16})
+                            CHECK(std::abs(int((actual >> shift) & 255) - int((wanted >> shift) & 255)) <= 2);
+                    }
+                }
+            }
+        }
+    }
 }
 void dummy_sdl() {
     FakeClock t;
@@ -285,7 +364,8 @@ int main(int argc, char** argv) {
     return run({{"all WMO families and day/night choices", weather_glyphs}, {"audited tone boundaries and interior holes", tone_and_fill},
                 {"28 plus 28 lunar slots and upstream quirk", moons}, {"time-only pixel parity including F1 overlay", dirty_time_pixels},
                 {"compact, overlay attribution and freshness states", modes_and_freshness},
-                {"M3.5 font sizes, widest labels and centered ink spacing", typography},
-                {"inline stale badge only repaints Band 2B", badge_dirty_pixels},
+                {"font sizes, widest labels and inverted header spacing", typography},
+                {"inline stale badge only repaints Band 2A", badge_dirty_pixels},
+                {"F/C suffix fit and HSL colors in all seven columns", forecast_units},
                 {"SDL dummy startup, keys and clean exit", dummy_sdl}});
 }

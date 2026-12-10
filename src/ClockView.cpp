@@ -44,11 +44,21 @@ public:
         return metrics();
     }
     void draw(Rect r, std::string_view value, double size, Color rgb, bool bold = false, bool center = true, int lines = 1,
-              Vertical anchor = Vertical::Logical, int offset = 0) {
+              Vertical anchor = Vertical::Logical, int offset = 0, std::optional<Color> suffix = {}) {
         if (!visible(cr_, r) || value.empty()) return;
         Clip leaf(cr_, r);
         const bool ink_aligned = anchor == Vertical::Ink || anchor == Vertical::InkBottom;
         setup(value, size, bold, r.w * PANGO_SCALE, center && !ink_aligned, lines);
+        if (suffix) {
+            const auto channel = [](double v) { return static_cast<guint16>(std::lround(v * 65535)); };
+            auto* attrs = pango_attr_list_new();
+            auto* attr = pango_attr_foreground_new(channel(suffix->r), channel(suffix->g), channel(suffix->b));
+            attr->end_index = static_cast<guint>(value.size());
+            attr->start_index = attr->end_index - 1; // Unit is one byte, unlike the UTF-8 degree sign.
+            pango_attr_list_insert(attrs, attr);
+            pango_layout_set_attributes(layout_.get(), attrs);
+            pango_attr_list_unref(attrs);
+        }
         const auto m = metrics();
         int x = r.x, y = r.y + std::max(0, (r.h - m.logical.height) / 2);
         if (ink_aligned) {
@@ -65,6 +75,7 @@ public:
     }
 private:
     void setup(std::string_view value, double size, bool bold, int width, bool center, int lines) {
+        pango_layout_set_attributes(layout_.get(), nullptr);
         pango_font_description_set_size(font_.get(), static_cast<int>(std::lround(size * PANGO_SCALE)));
         pango_font_description_set_weight(font_.get(), bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
         pango_layout_set_font_description(layout_.get(), font_.get());
@@ -90,6 +101,22 @@ private:
     std::unique_ptr<PangoFontDescription, decltype(&pango_font_description_free)> font_;
 };
 std::string temp(double value) { return std::to_string(std::lround(value)) + "\u00b0"; }
+char unit(TemperatureUnit units) { return units == TemperatureUnit::Fahrenheit ? 'F' : 'C'; }
+Color unit_tint(Color base) {
+    const double min = std::min({base.r, base.g, base.b}), max = std::max({base.r, base.g, base.b});
+    const double chroma = max - min, lightness = (max + min) / 2;
+    const double saturation = chroma == 0 ? 0 : chroma / (1 - std::abs(2 * lightness - 1));
+    const double l = lightness * 0.80, s = 1 - 0.90 * (1 - saturation);
+    const double c = (1 - std::abs(2 * l - 1)) * s, m = l - c / 2;
+    // Normalized RGB offsets preserve HSL hue. For achromatic inputs use hue 0.
+    if (chroma == 0) { base.r = m + c; base.g = base.b = m; }
+    else {
+        base.r = m + c * (base.r - min) / chroma;
+        base.g = m + c * (base.g - min) / chroma;
+        base.b = m + c * (base.b - min) / chroma;
+    }
+    return base;
+}
 std::string_view age_label(Freshness freshness) {
     switch (freshness) {
     case Freshness::Fresh: return en::fresh;
@@ -115,7 +142,7 @@ void current_band(cairo_t* cr, Text& text, Rect a, const DisplayState& s, const 
     Clip band(cr, a);
     const auto& p = c.visual.palette;
     const double scale = current_scale(a), temp_size = 28 * scale, condition_size = 11 * scale;
-    const auto temperature = usable ? temp(s.weather->temperature) + (s.weather->units == TemperatureUnit::Fahrenheit ? 'F' : 'C') : std::string(en::placeholder);
+    const auto temperature = usable ? temp(s.weather->temperature) + unit(s.weather->units) : std::string(en::placeholder);
     const auto condition = usable ? wmo_to_label(s.weather->wmo) : en::unavailable;
     const auto tm = text.measure(temperature, temp_size), cm = text.measure(condition, condition_size);
     const int width = std::max({tm.logical.width, cm.logical.width, tm.ink.width, cm.ink.width});
@@ -123,7 +150,7 @@ void current_band(cairo_t* cr, Text& text, Rect a, const DisplayState& s, const 
     if (group.weather.w) draw_weather_icon(cr, group.weather, usable ? wmo_to_icon_id(s.weather->wmo, s.weather->is_day) : "wi-na", c.visual);
     if (group.moon.w) draw_moon_icon(cr, group.moon, s.moon, c.visual);
     // Align visible ink rather than stacking font line boxes and their leading.
-    const int gap = std::max(1, scaled_px(3, scale));
+    const int gap = std::max(1, scaled_px(5, scale));
     const int second = std::min(a.h, cm.ink.height), first = std::min(a.h - second, tm.ink.height);
     const int fit_gap = std::min(gap, a.h - first - second);
     const int top = (a.h - first - fit_gap - second) / 2;
@@ -145,17 +172,15 @@ void location_band(cairo_t* cr, Text& text, Rect b, double scale, const DisplayS
     const int badge_w = degraded ? std::min(b.w, text.measure(badge, pt).logical.width) : 0;
     const int name_w = std::min(b.w - badge_w, text.measure(name, pt).logical.width);
     const int x = b.x + (b.w - name_w - badge_w) / 2;
-    // Raise the cap center to the midpoint between the reference 2A content
-    // envelope (ending ~10 px above 2B) and the top edge of the forecast strip.
     const auto caps = text.measure(en::weather, pt);
-    const int top = std::clamp((b.h - caps.ink.height) / 2 - scaled_px(5, scale), 0,
-                               std::max(0, b.h - caps.ink.height));
+    const int top = std::max(0, (b.h - caps.ink.height) / 2);
     const int baseline = b.y + top - caps.ink.y + caps.baseline;
-    text.draw({x, b.y, name_w, b.h}, name, pt, c.visual.palette.weather_text, false, true, 1, Vertical::Baseline, baseline);
+    text.draw({x, b.y, name_w, b.h}, name, pt, c.visual.palette.weather_location, false, true, 1, Vertical::Baseline, baseline);
     text.draw({x + name_w, b.y, badge_w, b.h}, badge, pt, c.visual.palette.weather_badge, false, true, 1, Vertical::Baseline, baseline);
 }
 void forecast_band(cairo_t* cr, Text& text, const Layout& layout, const DisplayState& s, const Config& c, bool usable) {
     const auto& p = c.visual.palette;
+    const auto high_unit = unit_tint(p.forecast_high), low_unit = unit_tint(p.forecast_low);
     for (std::size_t i = 0; i < layout.forecast.size(); ++i) {
         const auto r = layout.forecast[i];
         if (!visible(cr, r)) continue;
@@ -174,8 +199,14 @@ void forecast_band(cairo_t* cr, Text& text, const Layout& layout, const DisplayS
         y += row;
         if (icon_h) draw_weather_icon(cr, strip(r, y, icon_h), day ? wmo_to_icon_id(day->wmo, true) : "wi-na", c.visual);
         y += icon_h;
-        text.draw(strip(r, y, row), day ? temp(day->high) : std::string(en::placeholder), 12 * scale, p.forecast_high);
-        text.draw(strip(r, y + row, row), day ? temp(day->low) : std::string(en::placeholder), 12 * scale, p.forecast_low);
+        const auto draw_temp = [&](int top, double value, Color base, Color suffix) {
+            const auto box = strip(r, top, row);
+            if (!day) text.draw(box, en::placeholder, 12 * scale, base);
+            else text.draw(box, temp(value) + unit(s.weather->units), 12 * scale, base, false, true, 1,
+                           Vertical::Logical, 0, suffix);
+        };
+        draw_temp(y, day ? day->high : 0, p.forecast_high, high_unit);
+        draw_temp(y + row, day ? day->low : 0, p.forecast_low, low_unit);
     }
 }
 void overlay(cairo_t* cr, Text& text, Rect r, const DisplayState& s, const Config& c) {
@@ -222,8 +253,8 @@ void ClockView::render(cairo_t* cr, Rect v, const DisplayState& state, const Con
     text.draw(layout.date, state.date, cfg.visual.date_size_pt * scale, cfg.visual.palette.date,
               true, true, 1, Vertical::Ink, scaled_px(2, scale));
     const bool usable = state.weather && state.freshness != Freshness::Expired && state.freshness != Freshness::Unavailable;
-    current_band(cr, text, layout.band2a, state, cfg, usable);
-    location_band(cr, text, layout.band2b, current_scale(layout.band2a), state, cfg);
+    location_band(cr, text, layout.band2a, current_scale(layout.band2b), state, cfg);
+    current_band(cr, text, layout.band2b, state, cfg, usable);
     forecast_band(cr, text, layout, state, cfg, usable);
     if (state.overlay) overlay(cr, text, overlay_rect(v), state, cfg);
     const auto toast = toast_rect(v);
@@ -241,8 +272,8 @@ std::vector<Rect> dirty_rects(Rect v, const DisplayState& state, const Config& c
     if (has(dirty, DirtyRegion::TimeOnly)) result.push_back(l.time);
     if (has(dirty, DirtyRegion::Weather)) result.push_back({v.x, l.band2.y, v.w, l.band2.h + l.band3.h});
     else {
-        if (has(dirty, DirtyRegion::Location)) result.push_back(l.band2b);
-        if (has(dirty, DirtyRegion::Icons) && !state.compact && cfg.visual.show_moon_phase) result.push_back(l.band2a);
+        if (has(dirty, DirtyRegion::Location)) result.push_back(l.band2a);
+        if (has(dirty, DirtyRegion::Icons) && !state.compact && cfg.visual.show_moon_phase) result.push_back(l.band2b);
     }
     if (has(dirty, DirtyRegion::Overlay)) result.push_back(overlay_rect(v));
     if (has(dirty, DirtyRegion::Toast)) result.push_back(toast_rect(v));
