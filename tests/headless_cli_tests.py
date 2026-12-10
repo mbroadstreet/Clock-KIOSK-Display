@@ -69,7 +69,8 @@ with tempfile.TemporaryDirectory(prefix="cli-clock-", dir=Path.cwd()) as tmp:
     assert not invoke("--validate-config", cwd=work)
     invoke("--render-png", work / "offline-open-meteo.png", cwd=work)
     assert dimensions(work / "offline-open-meteo.png") == (480, 320)
-    assert not (work / "network-weather-cache").exists()
+    # Fontconfig may create its own sibling cache on Bullseye.
+    assert not (work / "network-weather-cache" / "clock-kiosk-display").exists()
     with auto.open("a", encoding="utf-8") as config:
         config.write("commercial_redistribution = true\n")
     invoke("--validate-config", cwd=work, expected=1, diagnostic="disabled for commercial")

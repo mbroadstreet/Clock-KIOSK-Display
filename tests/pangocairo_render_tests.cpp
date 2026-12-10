@@ -260,7 +260,7 @@ void typography() {
     const auto second_line = drawn_ink(compact, viewport.w, {a.x, next_y, a.w, a.y + a.h - next_y});
     CHECK(std::abs(first_line.w - wanted_temp.w) <= 1 && std::abs(first_line.h - wanted_temp.h) <= 1);
     CHECK(std::abs(second_line.w - wanted_condition.w) <= 1 && std::abs(second_line.h - wanted_condition.h) <= 1);
-    CHECK(second_line.y - first_line.y - first_line.h >= 4 && second_line.y - first_line.y - first_line.h <= 7);
+    CHECK(std::abs(second_line.y - first_line.y - first_line.h - 7) <= 1);
     const auto wanted_location = reference_ink("SPOKANE WEATHER", "Liberation Sans 11");
     CHECK(std::abs(b.w - wanted_location.w) <= 1 && std::abs(b.h - wanted_location.h) <= 1);
 
@@ -274,13 +274,13 @@ void typography() {
             const auto frame = draw_frame(view, example);
             // Both icon boxes are 40 px with a 6 px separation from the
             // centered text. The reference ink must fit inside this central
-            // strip in either mode, with the visible 5 px gap intact.
-            const int top = l.band2b.y + (l.band2b.h - wanted_temp.h - 5 - want.h) / 2 + 2;
+            // strip in either mode, with the visible 7 px gap intact.
+            const int top = l.band2b.y + (l.band2b.h - wanted_temp.h - 7 - want.h) / 2 + 2;
             const int x = viewport.w / 2 - want.w / 2 - 3;
-            const auto line = drawn_ink(frame, viewport.w, {x, top + wanted_temp.h + 4, want.w + 6, want.h + 3});
+            const auto line = drawn_ink(frame, viewport.w, {x, top + wanted_temp.h + 6, want.w + 6, want.h + 3});
             CHECK(std::abs(line.w - want.w) <= 1 && std::abs(line.h - want.h) <= 1);
             CHECK(std::abs(2 * line.x + line.w - viewport.w) <= 3);
-            CHECK(std::abs(line.y - (top + wanted_temp.h + 5)) <= 1);
+            CHECK(std::abs(line.y - (top + wanted_temp.h + 7)) <= 1);
         }
     }
 }

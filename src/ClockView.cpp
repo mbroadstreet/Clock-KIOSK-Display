@@ -153,7 +153,7 @@ void current_band(cairo_t* cr, Text& text, Rect a, const DisplayState& s, const 
     if (group.weather.w) draw_weather_icon(cr, group.weather, usable ? wmo_to_icon_id(s.weather->wmo, s.weather->is_day) : "wi-na", c.visual);
     if (group.moon.w) draw_moon_icon(cr, group.moon, s.moon, c.visual);
     // Align visible ink rather than stacking font line boxes and their leading.
-    const int gap = std::max(1, scaled_px(5, scale));
+    const int gap = std::max(1, scaled_px(7, scale));
     const int second = std::min(a.h, cm.ink.height), first = std::min(a.h - second, tm.ink.height);
     const int fit_gap = std::min(gap, a.h - first - second);
     const int top = current_cluster_top(a.h, first + fit_gap + second);

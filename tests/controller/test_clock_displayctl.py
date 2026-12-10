@@ -50,7 +50,23 @@ class ControllerTests(unittest.TestCase):
 
     def children(self):
         path = Path('/proc/self/task') / str(os.getpid()) / 'children'
-        return {int(pid) for pid in path.read_text().split()}
+        try:
+            return {int(pid) for pid in path.read_text().split()}
+        except FileNotFoundError:
+            # Some Bullseye kernels do not expose task/children. The stat
+            # comm field can contain spaces and parentheses; split after it.
+            parent = os.getpid()
+            children = set()
+            for entry in Path('/proc').iterdir():
+                if not entry.name.isascii() or not entry.name.isdecimal():
+                    continue
+                try:
+                    row = (entry / 'stat').read_bytes()
+                except (FileNotFoundError, ProcessLookupError):
+                    continue  # Process disappeared during the census.
+                if int(row.rsplit(b') ', 1)[1].split()[1]) == parent:
+                    children.add(int(entry.name))
+            return children
 
     def cleanup_children(self):
         # The temporary subreaper owns these fixture children only. SIGKILL is
