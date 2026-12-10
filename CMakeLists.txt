@@ -58,6 +58,10 @@ add_custom_command(TARGET clock-kiosk-display POST_BUILD
 
 include(CTest)
 if(BUILD_TESTING)
+    # Exercised by the /dev/shm Python controller unittest, not by the display.
+    add_executable(clock_controller_fixture tests/controller/owned_child.cpp)
+    clock_cpp(clock_controller_fixture)
+
     add_test(NAME version COMMAND clock-kiosk-display --version)
     set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "clock-kiosk-display ${PROJECT_VERSION}")
 

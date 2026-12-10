@@ -1,0 +1,501 @@
+#!/usr/bin/python3
+"""Studio v1.0 adapter for the single-process native Clock-KIOSK-Display."""
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import select
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+MODULE = 'clock-kiosk-display'
+STATE = 'state.json'
+LOCK = 'control.lock'
+SCOPE = 'CLOCK_DISPLAY_CTL_SCOPE'
+TOKEN = 'CLOCK_DISPLAY_CTL_TOKEN'
+HEX_TOKEN = re.compile(r'[0-9a-f]{32}\Z')
+NAMES = {MODULE, 'clock-pi-display'}
+PROC = Path('/proc')
+UID = os.geteuid()
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+FILE_FLAGS = os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+GRACE = 5.0
+
+
+class Refused(RuntimeError):
+    pass
+
+
+@contextlib.contextmanager
+def fd_open(path, flags, mode=0o600, *, dir_fd=None):
+    fd = os.open(path, flags, mode, dir_fd=dir_fd)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def directory(fd):
+    info = os.fstat(fd)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != UID or stat.S_IMODE(info.st_mode) != 0o700:
+        raise Refused('runtime directory must be owned by the caller and mode 0700')
+    return info
+
+
+def private_file(fd):
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != UID or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1:
+        raise Refused('unsafe mode, type, ownership, or links on runtime file')
+
+
+def unique_object(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise Refused('duplicate state key')
+        result[key] = value
+    return result
+
+
+def image_id(info):
+    return [info.st_dev, info.st_ino]
+
+
+def read_state(parent):
+    with fd_open(STATE, os.O_RDONLY | FILE_FLAGS, dir_fd=parent) as fd:
+        private_file(fd)
+        with os.fdopen(os.dup(fd), 'rb') as file:
+            raw = file.read(4097)
+    if len(raw) > 4096:
+        raise Refused('oversized state record')
+    row = json.loads(raw, object_pairs_hook=unique_object)
+    if not isinstance(row, dict) or type(row.get('schema')) is not int or row['schema'] != 1:
+        raise Refused('invalid state schema')
+    if row.get('phase') == 'stopped' and set(row) == {'schema', 'phase'}:
+        return None
+    if row.get('phase') != 'owned' or set(row) != {'schema', 'phase', 'identity', 'token', 'session'}:
+        raise Refused('invalid state fields')
+    ident = row['identity']
+    if (not isinstance(ident, list) or len(ident) != 4 or any(type(n) is not int or n < 0 for n in ident)
+            or not 1 < ident[0] <= 2**31 - 1 or ident[1] == 0 or ident[3] == 0):
+        raise Refused('invalid process identity')
+    if not isinstance(row['token'], str) or not HEX_TOKEN.fullmatch(row['token']):
+        raise Refused('invalid custody token')
+    session = row['session']
+    if not isinstance(session, dict) or any(not isinstance(v, str) for v in session.values()):
+        raise Refused('invalid session record')
+    backend = session.get('SDL_VIDEODRIVER')
+    keys = {'x11': {'DISPLAY', 'XAUTHORITY'}, 'wayland': {'WAYLAND_DISPLAY', 'SOCKET_ID'}, 'dummy': set()}
+    if backend not in keys or set(session) != keys[backend] | {'SDL_VIDEODRIVER'}:
+        raise Refused('invalid session record')
+    return row
+
+
+def publish(parent, row):
+    data = json.dumps(row, sort_keys=True, separators=(',', ':')).encode('ascii') + b'\n'
+    if len(data) > 4096:
+        raise Refused('session metadata exceeds state limit')
+    fd, path = tempfile.mkstemp(prefix='.state-', dir=f'/proc/self/fd/{parent}')
+    leaf = os.path.basename(path)
+    try:
+        with os.fdopen(fd, 'wb') as document:
+            os.fchmod(document.fileno(), 0o600)
+            document.write(data)
+            document.flush()
+            os.fsync(document.fileno())
+        os.replace(leaf, STATE, src_dir_fd=parent, dst_dir_fd=parent)
+        os.fsync(parent)
+    finally:
+        try:
+            os.unlink(leaf, dir_fd=parent)
+        except FileNotFoundError:
+            pass
+
+
+def session_adapter(runtime, testing, external):
+    backend = 'dummy' if external else os.environ.get('CLOCK_DISPLAY_BACKEND', 'auto')
+    if backend == 'auto':
+        kind = os.environ.get('XDG_SESSION_TYPE')
+        backend = kind if kind in {'x11', 'wayland'} else ('wayland' if 'WAYLAND_DISPLAY' in os.environ else 'x11')
+    env = {'SDL_VIDEODRIVER': backend}
+    if backend == 'x11':
+        display = os.environ.get('DISPLAY', '')
+        auth = os.environ.get('XAUTHORITY', '')
+        if not re.fullmatch(r'(?:unix)?:[0-9]{1,6}(?:\.[0-9]{1,6})?', display) or not os.path.isabs(auth):
+            raise Refused('X11 requires a local DISPLAY and absolute XAUTHORITY')
+        with fd_open(auth, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC) as fd:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise Refused('XAUTHORITY must be a readable regular file')
+        env.update(DISPLAY=display, XAUTHORITY=auth)
+    elif backend == 'wayland':
+        name = os.environ.get('WAYLAND_DISPLAY', '')
+        if not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,100}', name):
+            raise Refused('invalid WAYLAND_DISPLAY socket name')
+        info = (runtime / name).lstat()
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != UID:
+            raise Refused('Wayland requires a caller-owned session socket')
+        env.update(WAYLAND_DISPLAY=name, SOCKET_ID=f'{info.st_dev}:{info.st_ino}')
+    elif backend != 'dummy' or not testing:
+        raise Refused('unsupported or unavailable display backend')
+    return env
+
+
+def binding(runtime):
+    """The external test intentionally scrubs every adapter-specific variable."""
+    token = os.environ.get('CONTRACT_TEST_TOKEN')
+    test_root = os.environ.get('CLOCK_DISPLAY_TEST_ROOT')
+    override = os.environ.get('CLOCK_DISPLAY_BIN')
+    if token is None and test_root is None and override is None:
+        return False, False, None
+    root = runtime.parent
+    if (root == Path('/dev/shm') or Path('/dev/shm') not in root.parents or runtime != root / 'runtime'
+            or os.environ.get('HOME') != str(root)):
+        raise Refused('test bindings require isolated HOME and runtime under /dev/shm')
+    with fd_open(root, DIR_FLAGS) as fd:
+        directory(fd)
+    if token is not None:
+        if (override is not None or test_root is not None or not root.name.startswith('studio-contract-')
+                or not HEX_TOKEN.fullmatch(token) or any(os.environ.get(key) != str(root / child)
+                    for key, child in [('XDG_CONFIG_HOME', 'config'), ('XDG_STATE_HOME', 'state'), ('XDG_DATA_HOME', 'data')])):
+            raise Refused('incomplete external controller test isolation')
+        return True, True, Path('/usr/bin/sleep')
+    if test_root != str(root) or not override or not os.path.isabs(override):
+        raise Refused('incomplete local controller test isolation')
+    binary = Path(override).resolve(strict=True)
+    if root not in binary.parents:
+        raise Refused('test executable must be inside the disposable test root')
+    return True, False, binary
+
+
+def executable():
+    # A versioned helper can be installed in bin/ or placed in tools/.
+    here = Path(__file__).resolve().parent
+    for candidate in (here / MODULE, here.parent / 'bin' / MODULE):
+        if candidate.is_file():
+            return candidate.resolve(strict=True)
+    default = shutil.which(MODULE)
+    return Path(default).resolve(strict=True) if default else None
+
+
+def image(binary):
+    with fd_open(binary, os.O_RDONLY | FILE_FLAGS) as fd:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or not os.access(binary, os.X_OK) or os.read(fd, 4) != b'\x7fELF':
+            raise Refused('launch executable must be an executable regular native ELF')
+        return image_id(info)
+
+
+def proc_stat(path):
+    text = (path / 'stat').read_bytes()
+    _, name, tail = text.rstrip(b'\n').rpartition(b') ')
+    fields = tail.split() if name else []
+    if len(fields) < 20 or b' (' not in text:
+        raise Refused('invalid /proc stat')
+    command = text.split(b' (', 1)[1].rsplit(b') ', 1)[0].decode(errors='replace')
+    return fields[0], int(fields[19]), int(fields[3]), command
+
+
+def environment(path):
+    with (path / 'environ').open('rb') as file:
+        data = file.read(1024 * 1024 + 1)
+    if len(data) > 1024 * 1024:
+        raise Refused('process environment is too large to establish provenance')
+    rows = {}
+    for entry in data.split(b'\0'):
+        key, sep, value = entry.partition(b'=')
+        if sep and key in {k.encode() for k in (SCOPE, TOKEN, 'SDL_VIDEODRIVER', 'DISPLAY', 'XAUTHORITY', 'WAYLAND_DISPLAY')}:
+            if key in rows:
+                raise Refused('duplicate process environment proof')
+            rows[key] = value
+    return rows
+
+
+def noncandidate(path, ticks, names):
+    # Non-dumpable helpers can deny exe and environ. Exclude them only
+    # if readable argv independently agrees they are unrelated.
+    with (path / 'cmdline').open('rb') as file:
+        argv0, delimiter, _ = file.read(4096).partition(b'\0')
+    return (argv0 and delimiter and Path(os.fsdecode(argv0)).name not in names
+            and proc_stat(path)[1] == ticks)
+
+
+def uids(path):
+    with (path / 'status').open('rb') as file:
+        data = file.read(8192)
+    rows = re.findall(rb'(?m)^Uid:[ \t]+([0-9]+)[ \t]+([0-9]+)[ \t]+([0-9]+)[ \t]+([0-9]+)\n', data)
+    if len(rows) != 1:
+        raise Refused('invalid /proc UID evidence')
+    return tuple(map(int, rows[0]))
+
+
+def observe(pid, scope, row, binary, expected_image, test):
+    path = PROC / str(pid)
+    pid_match = row is not None and pid == row['identity'][0]
+    try:
+        status, ticks, session, command = proc_stat(path)
+        if status in {b'Z', b'X'}:
+            return None
+        recorded_session = row is not None and session == row['identity'][0]
+        names = set() if test else set(NAMES)
+        if binary is not None:
+            names.add(binary.name)
+        named = command in {n[:15] for n in names}
+        owners = uids(path)
+        if UID not in owners:
+            if pid_match or recorded_session:
+                raise Refused('recorded process or session changed owner')
+            return None
+        known = pid_match or recorded_session or named
+        try:
+            target = path / 'exe'
+            exe = image_id(target.stat())
+            exe_name = Path(os.readlink(target).removesuffix(' (deleted)')).name
+        except PermissionError:
+            # Kernel/session or command evidence already excludes unrelated
+            # non-dumpable helpers. Never waive inspection for a candidate.
+            if known or not noncandidate(path, ticks, names):
+                raise
+            return None
+        except FileNotFoundError:
+            # Kernel threads and exited tasks have no executable image.
+            if not known:
+                return None
+            status2, ticks2, _, _ = proc_stat(path)
+            if ticks2 != ticks or status2 in {b'Z', b'X'}:
+                return None
+            raise Refused('candidate is alive but its executable cannot be inspected')
+        known = known or exe_name in names or (not test and expected_image == exe)
+        try:
+            env = environment(path)
+        except PermissionError:
+            if known or not noncandidate(path, ticks, names):
+                raise
+            return None
+        marked = env.get(SCOPE.encode()) == scope.encode()
+        if test and not pid_match and not recorded_session and not marked:
+            return None
+        if not (known or marked):
+            return None
+        status2, ticks2, session2, _ = proc_stat(path)
+        if ticks2 != ticks or session2 != session or status2 in {b'Z', b'X'}:
+            raise Refused('candidate changed identity during inspection')
+        if image_id(target.stat()) != exe or owners != (UID,) * 4 or uids(path) != owners:
+            raise Refused('candidate executable or credentials could not be verified')
+        return [pid, ticks, *exe], session, env
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def verified(proc, scope, row):
+    identity, session, env = proc
+    main = row['identity']
+    return ((identity[0] != main[0] or identity == main) and session == main[0] and
+            identity[1] >= main[1] and
+            env.get(SCOPE.encode()) == scope.encode() and env.get(TOKEN.encode()) == row['token'].encode() and
+            all(env.get(os.fsencode(k)) == os.fsencode(v) for k, v in row['session'].items() if k != 'SOCKET_ID'))
+
+
+def scan(scope, row, binary, binary_image, test):
+    count = 0
+    active = []
+    for path in PROC.iterdir():
+        if not path.name.isascii() or not path.name.isdecimal():
+            continue
+        count += 1
+        result = observe(int(path.name), scope, row, binary, binary_image, test)
+        if result is not None:
+            if row is None or not verified(result, scope, row):
+                raise Refused('ambiguous or residual process without matching custody')
+            active.append(result[0])
+    if count == 0:
+        raise Refused('process census returned no PIDs')
+    return active
+
+
+def ready(fd, timeout):
+    poll = select.poll()
+    poll.register(fd, select.POLLIN)
+    events = poll.poll(timeout)
+    if any(flags & (select.POLLERR | select.POLLNVAL) for _, flags in events):
+        raise Refused('pidfd inspection failed')
+    return bool(events)
+
+
+@contextlib.contextmanager
+def pid_handle(pid):
+    fd = os.pidfd_open(pid)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def reverify(fd, identity, scope, row, binary, binary_image, test):
+    if ready(fd, 0):
+        return False
+    current = observe(identity[0], scope, row, binary, binary_image, test)
+    if current is None and ready(fd, 0):
+        return False
+    if current is None or current[0] != identity or not verified(current, scope, row):
+        raise Refused('refusing SIGTERM: kernel identity or launch provenance differs')
+    return True
+
+
+def terminate(identities, scope, row, binary, binary_image, test):
+    deadline = time.monotonic() + GRACE
+    with contextlib.ExitStack() as stack:
+        owned = []
+        for ident in identities:
+            try:
+                fd = stack.enter_context(pid_handle(ident[0]))
+            except ProcessLookupError:
+                continue  # The final scan still must prove absence.
+            if reverify(fd, ident, scope, row, binary, binary_image, test):
+                owned.append((fd, ident))
+        for fd, ident in owned:
+            if reverify(fd, ident, scope, row, binary, binary_image, test):
+                try:
+                    signal.pidfd_send_signal(fd, signal.SIGTERM)
+                except ProcessLookupError:
+                    if not ready(fd, 0):
+                        raise
+        for fd, _ in owned:
+            if not ready(fd, max(0, int((deadline - time.monotonic()) * 1000))):
+                raise Refused('owned process remains after SIGTERM grace period')
+
+
+def launch(parent, binary, binary_image, session, scope, test, external, runtime):
+    token = uuid.uuid4().hex
+    env = dict(os.environ)
+    env.pop(SCOPE, None)
+    env.pop(TOKEN, None)
+    env.update({k: v for k, v in session.items() if k != 'SOCKET_ID'})
+    env.update({SCOPE: scope, TOKEN: token})
+    if session['SDL_VIDEODRIVER'] != 'x11':
+        env.pop('DISPLAY', None)
+        env.pop('XAUTHORITY', None)
+    if session['SDL_VIDEODRIVER'] != 'wayland':
+        env.pop('WAYLAND_DISPLAY', None)
+    argv = [str(binary), '600'] if external else [str(binary)]
+    child = subprocess.Popen(argv, cwd=runtime if test else binary.parent.parent, env=env,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             close_fds=True, start_new_session=True)
+    try:
+        with pid_handle(child.pid) as fd:
+            row = None
+            try:
+                # exec closes Popen's error pipe before /proc environ becomes
+                # readable. Wait boundedly for proof, never adopt a guess.
+                deadline = time.monotonic() + 2.0
+                while row is None and not ready(fd, 0) and time.monotonic() < deadline:
+                    observed = observe(child.pid, scope, None, binary, binary_image, test)
+                    if observed is not None and observed[0][2:] == binary_image:
+                        candidate = {'schema': 1, 'phase': 'owned', 'identity': observed[0], 'token': token, 'session': session}
+                        if verified(observed, scope, candidate):
+                            row = candidate
+                            break
+                    if ready(fd, 10):
+                        break
+                if row is None:
+                    raise Refused('launch did not establish executable and environment provenance')
+                publish(parent, row)
+                if ready(fd, 180) or row['identity'] not in scan(scope, row, binary, binary_image, test) or ready(fd, 0):
+                    raise Refused('owned process exited before start verification')
+            except Exception:
+                if row is not None:
+                    terminate(scan(scope, row, binary, binary_image, test), scope, row, binary, binary_image, test)
+                if ready(fd, 0) and not scan(scope, row, binary, binary_image, test):
+                    publish(parent, {'schema': 1, 'phase': 'stopped'})
+                raise
+    finally:
+        child.poll()  # Reap an early exit; do not wait for a detached running child.
+
+
+def run(verb):
+    raw = os.environ.get('XDG_RUNTIME_DIR', '')
+    runtime = Path(raw)
+    if not runtime.is_absolute() or runtime.resolve(strict=True) != runtime:
+        raise Refused('XDG_RUNTIME_DIR must be a canonical absolute directory')
+    with fd_open(runtime, DIR_FLAGS) as root:
+        root_info = directory(root)
+        # Bootstrap lock leaves cold status read-only and prevents a creation
+        # race with the module lock. All adapter calls acquire in this order.
+        fcntl.flock(root, fcntl.LOCK_EX)
+        scope = f'{root_info.st_dev}:{root_info.st_ino}'
+        test, external, fixture = binding(runtime)
+        binary = fixture if test else executable()
+        binary_image = image(binary) if binary is not None else None
+        try:
+            child_dir = os.open(MODULE, DIR_FLAGS, dir_fd=root)
+        except FileNotFoundError:
+            scan(scope, None, binary, binary_image, test)
+            if verb != 'start':
+                return 3 if verb == 'status' else 0
+            if binary is None:
+                raise Refused('clock-kiosk-display executable not found')
+            session = session_adapter(runtime, test, external)
+            os.mkdir(MODULE, 0o700, dir_fd=root)
+            with fd_open(MODULE, DIR_FLAGS, dir_fd=root) as parent:
+                directory(parent)
+                with fd_open(LOCK, os.O_RDWR | os.O_CREAT | os.O_EXCL | FILE_FLAGS, dir_fd=parent) as lock:
+                    private_file(lock)
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    publish(parent, {'schema': 1, 'phase': 'stopped'})
+                    launch(parent, binary, binary_image, session, scope, test, external, runtime)
+            return 0
+        try:
+            directory(child_dir)
+            with fd_open(LOCK, os.O_RDWR | FILE_FLAGS, dir_fd=child_dir) as lock:
+                private_file(lock)
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                if set(os.listdir(child_dir)) != {LOCK, STATE}:
+                    raise Refused('unexpected or missing runtime artifact')
+                row = read_state(child_dir)
+                has_work = scan(scope, row, binary, binary_image, test)
+                if verb == 'status':
+                    return 0 if has_work else 3
+                if verb == 'stop':
+                    if has_work:
+                        terminate(has_work, scope, row, binary, binary_image, test)
+                        if scan(scope, row, binary, binary_image, test):
+                            raise Refused('residual owned work after stop')
+                    if row is not None:
+                        publish(child_dir, {'schema': 1, 'phase': 'stopped'})
+                    return 0
+                if binary is None:
+                    raise Refused('clock-kiosk-display executable not found')
+                session = session_adapter(runtime, test, external)
+                if has_work:
+                    if row['identity'][2:] != binary_image or row['session'] != session:
+                        raise Refused('already-running instance does not match requested executable/session')
+                    if row['identity'] not in scan(scope, row, binary, binary_image, test):
+                        raise Refused('owned process exited during repeated start')
+                    return 0
+                launch(child_dir, binary, binary_image, session, scope, test, external, runtime)
+                return 0
+        finally:
+            os.close(child_dir)
+
+
+def main(args):
+    if args not in [['start'], ['stop'], ['status', '--is-active']]:
+        print('usage: clock-displayctl start | stop | status --is-active', file=sys.stderr)
+        return 2
+    os.umask(0o077)
+    try:
+        return run(args[0])
+    except (OSError, Refused, ValueError, OverflowError, RecursionError, AttributeError) as exc:
+        print(f'clock-displayctl: {exc}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
