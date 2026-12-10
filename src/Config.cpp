@@ -110,6 +110,7 @@ void visual_value(Visual& v, const S& canonical, const S& value) {
     else if (key == "time_size_pt") v.time_size_pt = integer(value, 8, 96);
     else if (key == "date_size_pt") v.date_size_pt = integer(value, 8, 96);
     else if (key == "forecast_day_size_pt") v.forecast_day_size_pt = integer(value, 8, 16);
+    else if (key == "weather_temp_size_pt") v.weather_temp_size_pt = integer(value, 8, 28);
     else if (key == "forecast_days") {
         v.forecast_days = integer(value, 0, 7);
         if (v.forecast_days != 0 && v.forecast_days != 3 && v.forecast_days != 5 && v.forecast_days != 7) bad("expected 0, 3, 5 or 7");

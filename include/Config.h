@@ -21,7 +21,7 @@ struct Visual {
     std::string locale = "en", font_family = "Liberation Sans";
     bool show_seconds = true, use_24h = false, time_leading_zero = false, date_leading_zero = false;
     int margin_top_px = 12, time_size_pt = 35, date_size_pt = 24, forecast_day_size_pt = 10;
-    int forecast_days = 7, toast_seconds = 4;
+    int weather_temp_size_pt = 26, forecast_days = 7, toast_seconds = 4;
     bool show_icons = true, show_moon_phase = true, alt_moon = false, twotone = true;
     Palette palette;
 };

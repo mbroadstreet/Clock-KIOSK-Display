@@ -250,7 +250,7 @@ void typography() {
         CHECK(drawn_ink(normal, viewport.w, side).w > 0);
         CHECK(drawn_ink(compact, viewport.w, side).w == 0);
     }
-    const auto wanted_temp = reference_ink("37\u00b0F", "Liberation Sans 28");
+    const auto wanted_temp = reference_ink("37\u00b0F", "Liberation Sans 26");
     const auto wanted_condition = reference_ink("scattered clouds", "Liberation Sans 11");
     const auto first_line = drawn_ink(compact, viewport.w, {a.x, a.y, a.w, wanted_temp.h + 1});
     const int next_y = a.y + wanted_temp.h + 1;

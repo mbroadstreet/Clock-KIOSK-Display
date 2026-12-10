@@ -15,6 +15,7 @@ void defaults() {
     CHECK(c.width == 480 && c.height == 320 && c.fullscreen);
     CHECK(c.visual.font_family == "Liberation Sans" && c.visual.time_size_pt == 35 && c.visual.date_size_pt == 24);
     CHECK(c.visual.forecast_day_size_pt == 10);
+    CHECK(c.visual.weather_temp_size_pt == 26);
     CHECK(c.visual.show_seconds && !c.visual.use_24h && !c.visual.time_leading_zero && !c.visual.date_leading_zero);
     CHECK(c.location_label == "Spokane" && c.latitude == 47.6588 && c.longitude == -117.4260);
     CHECK(c.visual.forecast_days == 7 && !c.weather_file && c.temperature_unit == TemperatureUnit::Fahrenheit);
@@ -41,6 +42,8 @@ void strict_ini() {
     rejects([&] { parse(w, "[palette]\nforecast_high=#112233\n[colors]\nweather_high=#445566\n"); }, "duplicate semantic palette key");
     CHECK(parse(w, "[preset.studio_dark]\ncolors.weather_location=#010203\n").select("studio_dark").visual.palette.weather_location.b == 3.0 / 255);
     rejects([&] { parse(w, "[display]\nforecast_day_size_pt=17\n"); }, "out-of-range integer");
+    rejects([&] { parse(w, "[display]\nweather_temp_size_pt=29\n"); }, "out-of-range integer");
+    CHECK(parse(w, "[display]\nweather_temp_size_pt=24\n[preset.compact_text]\nweather_temp_size_pt=25\n").select("compact_text").visual.weather_temp_size_pt == 25);
     CHECK(parse(w, "[preset.compact_text]\nforecast_day_size_pt=11\n").select("compact_text").visual.forecast_day_size_pt == 11);
     rejects([&] { parse(w, "\xef\xbb\xbf[display]\n"); }, "BOM");
     rejects([&] { parse(w, "[location]\nlabel=\xc0\xaf\n"); }, "UTF-8");
