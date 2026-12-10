@@ -54,8 +54,9 @@ def main():
     print("DT_NEEDED: " + ", ".join(needed))
     transitive = sorted(name for name in linked if X_LIB.fullmatch(name) and name not in needed)
     print("Transitive X11/XCB (ldd): " + (", ".join(transitive) or "none"))
-    direct = [name for name in needed if X_LIB.fullmatch(name) or name.startswith(("libcurl.so", "librsvg-"))]
-    print(f"Direct X11/XCB, curl or librsvg DT_NEEDED hits: {len(direct)} {direct}")
+    direct = [name for name in needed if X_LIB.fullmatch(name) or name.startswith("librsvg")]
+    print(f"Direct X11/XCB or librsvg DT_NEEDED hits: {len(direct)} {direct}")
+    print("Allowed direct libcurl: " + (", ".join(name for name in needed if name.startswith("libcurl.so.")) or "none"))
     checks = [("nm -u", static), ("nm -D -u", dynamic)]
     for archive in args.archives:
         checks.append((f"nm -u {archive.name}", command("nm", "-u", archive.resolve(strict=True))))
@@ -67,6 +68,10 @@ def main():
         hits = sorted(unresolved & exports)
         print(f"{label} Xlib/X11/XCB symbol hits: {len(hits)} {hits} ({len(unresolved)} undefined symbols checked)")
         failed |= bool(hits)
+        if label.startswith("nm -u libclock_") and label != "nm -u libclock_open_meteo.a":
+            curl = sorted(name for name in unresolved if name.startswith("curl_"))
+            print(f"{label} curl symbol hits: {len(curl)} {curl}")
+            failed |= bool(curl)
     return int(failed)
 
 

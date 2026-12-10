@@ -35,6 +35,7 @@ fields are omitted rather than given empty values unless explicitly noted.
 | `location` | `mode` | `coordinates` | `coordinates`, `query` |
 | `location` | `latitude`, `longitude` | `47.6588`, `-117.4260` in coordinate mode when neither supplied | Pair only; finite within ±90°, ±180°. Explicit pair wins in any mode. No implicit pair in query mode |
 | `location` | `query` | Omitted | 3–100 UTF-8 characters; required in query mode without an explicit pair |
+| `location` | `country_code` | Omitted | Two uppercase ASCII letters; optional Open-Meteo geocoding country filter, ignored for explicit coordinates |
 | `location` | `label` | `Spokane` for default location | Optional 1–48 UTF-8 characters; absent with custom pair uses `WEATHER` as the only place label; absent with resolved query uses resolved place name |
 | `weather` | `provider` | `file` | `file`, `open_meteo`; network path ships in M4 |
 | `weather` | `file_path` | Omitted | Nonempty literal path when supplied; supplied unreadable/invalid startup input fails, omitted starts with no file snapshot |

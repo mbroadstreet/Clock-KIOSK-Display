@@ -22,16 +22,17 @@ constexpr bool has(DirtyRegion all, DirtyRegion part) { return (static_cast<unsi
 struct DisplayState {
     std::string time, date, toast, reload_status;
     Snapshot weather;
+    std::optional<WeatherLocation> location;
     Freshness freshness = Freshness::Unavailable;
     std::chrono::seconds age{0};
     int moon = 0;
     bool compact = false, overlay = false;
 };
-struct ReloadCandidate { Config config; Snapshot snapshot; };
+struct ReloadCandidate { Config config; Snapshot snapshot; std::optional<WeatherLocation> location = {}; };
 int lunar_slot(WallTime utc);
 class ClockWeatherEngine {
 public:
-    ClockWeatherEngine(const IClock& clock, Config config, Snapshot initial = {});
+    ClockWeatherEngine(const IClock& clock, Config config, Snapshot initial = {}, std::optional<WeatherLocation> location = {});
     const DisplayState& state() const { return state_; }
     const Config& config() const { return cfg_; }
     std::uint64_t generation() const { return generation_; }
@@ -43,7 +44,7 @@ public:
     void toggle_overlay();
     void post_toast(std::string_view text);
     bool request_weather();
-    void weather_result(std::uint64_t generation, Snapshot snapshot);
+    void weather_result(std::uint64_t generation, Snapshot snapshot, std::optional<WeatherLocation> location = {});
     bool cycle_preset(const ConfigSet& configs, const std::function<void(const Config&)>& prepare);
     bool reload(const std::function<ReloadCandidate()>& prepare);
 private:

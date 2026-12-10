@@ -28,11 +28,12 @@ int lunar_slot(WallTime utc) {
     const auto nearest = static_cast<int>(std::lround(remainder * 28 / period_seconds));
     return (nearest + 28) % 28;
 }
-ClockWeatherEngine::ClockWeatherEngine(const IClock& clock, Config config, Snapshot initial)
+ClockWeatherEngine::ClockWeatherEngine(const IClock& clock, Config config, Snapshot initial, std::optional<WeatherLocation> location)
     : clock_(clock), cfg_(std::move(config)) {
     state_.compact = !cfg_.visual.show_icons;
     state_.reload_status = en::not_reloaded;
     state_.weather = std::move(initial);
+    state_.location = std::move(location);
     tick();
 }
 void ClockWeatherEngine::mark(DirtyRegion flag) {
@@ -58,7 +59,7 @@ void ClockWeatherEngine::tick() {
     if (toast_until_ && now.mono >= *toast_until_) {
         state_.toast.clear(); toast_until_.reset(); mark(DirtyRegion::Toast);
     }
-    const auto age = state_.weather ? std::max(seconds(0), duration_cast<seconds>(now.mono - state_.weather->fetched_mono)) : seconds(0);
+    const auto age = state_.weather ? state_.weather->age_at_seed + std::max(seconds(0), duration_cast<seconds>(now.mono - state_.weather->fetched_mono)) : seconds(0);
     const auto freshness = !state_.weather ? Freshness::Unavailable : age >= seconds(cfg_.expire_seconds) ? Freshness::Expired :
                            age >= seconds(cfg_.stale_seconds) ? Freshness::Stale : Freshness::Fresh;
     if (freshness != state_.freshness) {
@@ -84,9 +85,9 @@ int ClockWeatherEngine::next_wakeup_ms() const {
     if (toast_until_) limit(*toast_until_);
     if (state_.weather && state_.freshness != Freshness::Expired) {
         const auto threshold = state_.freshness == Freshness::Fresh ? cfg_.stale_seconds : cfg_.expire_seconds;
-        limit(state_.weather->fetched_mono + seconds(threshold));
+        limit(state_.weather->fetched_mono + (seconds(threshold) - state_.weather->age_at_seed));
     }
-    if (state_.weather && state_.overlay) limit(state_.weather->fetched_mono + duration_cast<minutes>(state_.age) + minutes(1));
+    if (state_.weather && state_.overlay) limit(state_.weather->fetched_mono + (duration_cast<minutes>(state_.age) + minutes(1) - state_.weather->age_at_seed));
     return static_cast<int>(std::clamp(ceil<milliseconds>(wait).count(), milliseconds::rep{1}, static_cast<milliseconds::rep>(std::numeric_limits<int>::max())));
 }
 void ClockWeatherEngine::toggle_compact() { state_.compact = !state_.compact; invalidate(); }
@@ -98,16 +99,27 @@ void ClockWeatherEngine::post_toast(std::string_view text) {
     toast_until_ = until;
 }
 bool ClockWeatherEngine::request_weather() {
-    if (!cfg_.weather_file) { post_toast(en::no_file); return false; }
+    if (cfg_.provider == "file" && !cfg_.weather_file) { post_toast(en::no_file); return false; }
     const auto now = clock_.sample().mono;
     if (last_manual_ && now - *last_manual_ < seconds(cfg_.refresh_cooldown_seconds)) { post_toast(en::cooldown); return false; }
     last_manual_ = now;
     post_toast(en::refreshing);
     return true;
 }
-void ClockWeatherEngine::weather_result(std::uint64_t generation, Snapshot snapshot) {
+namespace {
+bool matches(const Snapshot& weather, const WeatherLocation& location) {
+    return weather && weather->latitude == location.latitude && weather->longitude == location.longitude &&
+           (location.zone.empty() || weather->zone == location.zone);
+}
+}
+void ClockWeatherEngine::weather_result(std::uint64_t generation, Snapshot snapshot, std::optional<WeatherLocation> location) {
     if (generation != generation_) return;
-    if (!snapshot) { post_toast(en::refresh_failed); return; }
+    if (location) {
+        if (state_.weather && !matches(state_.weather, *location)) state_.weather.reset();
+        state_.location = std::move(location);
+        invalidate();
+    }
+    if (!snapshot) { post_toast(en::refresh_failed); tick(); return; }
     state_.weather = std::move(snapshot);
     tick();
     invalidate();
@@ -139,8 +151,14 @@ bool ClockWeatherEngine::reload(const std::function<ReloadCandidate()>& prepare)
     }
     const bool deferred = candidate.config.width != cfg_.width || candidate.config.height != cfg_.height ||
                           candidate.config.fullscreen != cfg_.fullscreen;
+    if (candidate.config.provider == "open_meteo" && cfg_.provider == candidate.config.provider &&
+        candidate.config.temperature_unit == cfg_.temperature_unit && candidate.location && matches(state_.weather, *candidate.location) &&
+        (!candidate.snapshot || (candidate.snapshot->zone == state_.weather->zone &&
+          candidate.snapshot->fetched_wall <= floor<seconds>(state_.weather->fetched_wall))))
+        candidate.snapshot = state_.weather; // Never re-age the same sample against a corrected wall clock.
     cfg_ = std::move(candidate.config);
     state_.weather = std::move(candidate.snapshot);
+    state_.location = std::move(candidate.location);
     ++generation_;
     state_.compact = !cfg_.visual.show_icons;
     state_.reload_status = deferred ? en::deferred : en::reloaded;

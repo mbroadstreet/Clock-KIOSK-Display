@@ -32,7 +32,7 @@ struct Config {
     Visual visual;
     bool query_mode = false;
     std::optional<double> latitude = 47.6588, longitude = -117.4260;
-    std::string query, location_label = "Spokane";
+    std::string query, country_code, location_label = "Spokane";
     std::string provider = "file";
     std::optional<std::filesystem::path> weather_file;
     TemperatureUnit temperature_unit = TemperatureUnit::Fahrenheit;

@@ -104,6 +104,7 @@ WeatherSnapshot load(const std::filesystem::path& path, TemperatureUnit units) {
     catch (const std::exception& e) { throw std::runtime_error("weather input rejected: " + std::string(e.what())); }
 }
 }
+WeatherSnapshot parse_weather(std::string_view input, TemperatureUnit units) { return parse(input, units); }
 FileWeatherProvider::FileWeatherProvider(std::filesystem::path path, TemperatureUnit units) : path_(std::move(path)), units_(units) {}
 Snapshot FileWeatherProvider::fetch() const {
     auto s = load(path_, units_);
@@ -117,8 +118,8 @@ Snapshot FileWeatherProvider::load_at(WallTime wall, MonoTime mono) const {
     return std::make_shared<const WeatherSnapshot>(std::move(s));
 }
 std::shared_ptr<const IWeatherProvider> make_provider(const Config& c) {
-    if (c.provider != "file") throw std::runtime_error("provider open_meteo is deferred until M4; use provider = file");
-    if (!c.latitude || !c.longitude) throw std::runtime_error("geocoding is deferred until M4; supply an explicit latitude/longitude pair");
+    if (c.provider != "file") throw std::runtime_error("not a file weather provider");
+    if (!c.latitude || !c.longitude) throw std::runtime_error("file provider needs an explicit latitude/longitude pair in query mode");
     if (!c.weather_file) return {};
     return std::make_shared<FileWeatherProvider>(*c.weather_file, c.temperature_unit);
 }

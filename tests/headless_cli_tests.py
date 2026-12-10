@@ -64,8 +64,15 @@ with tempfile.TemporaryDirectory(prefix="cli-clock-", dir=Path.cwd()) as tmp:
     config_dir = work / "config"
     config_dir.mkdir()
     auto = config_dir / "clock-kiosk-display.conf"
-    auto.write_text("[weather]\nprovider = open_meteo\n", encoding="utf-8")
-    invoke("--validate-config", cwd=work, expected=1, diagnostic="deferred until M4")
+    env["XDG_CACHE_HOME"] = str(work / "network-weather-cache")
+    auto.write_text("[location]\nmode = query\nquery = New York\ncountry_code = US\n[weather]\nprovider = open_meteo\n", encoding="utf-8")
+    assert not invoke("--validate-config", cwd=work)
+    invoke("--render-png", work / "offline-open-meteo.png", cwd=work)
+    assert dimensions(work / "offline-open-meteo.png") == (480, 320)
+    assert not (work / "network-weather-cache").exists()
+    with auto.open("a", encoding="utf-8") as config:
+        config.write("commercial_redistribution = true\n")
+    invoke("--validate-config", cwd=work, expected=1, diagnostic="disabled for commercial")
     auto.write_text("[weather]\nfile_path = missing.json\n", encoding="utf-8")
     invoke("--validate-config", cwd=work, expected=1, diagnostic="weather input rejected")
     auto.unlink()

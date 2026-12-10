@@ -59,11 +59,11 @@ void location_and_policy() {
     rejects([&] { parse(w, "[location]\nmode=query\n"); }, "query mode needs");
     const auto unresolved = parse(w, "[location]\nmode=query\nquery=Spokane\n").base;
     CHECK(!unresolved.latitude && !unresolved.longitude);
-    rejects([&] { make_provider(unresolved); }, "geocoding is deferred");
+    rejects([&] { make_provider(unresolved); }, "needs an explicit latitude/longitude pair");
     auto c = parse(w, "[location]\nmode=query\nlatitude=-90\nlongitude=180\n").base;
     CHECK(c.latitude == -90.0 && c.longitude == 180.0 && c.location_label.empty() && !make_provider(c));
     c.provider = "open_meteo"; c.commercial_redistribution = true;
-    rejects([&] { make_provider(c); }, "provider open_meteo is deferred");
+    rejects([&] { make_provider(c); }, "not a file weather provider");
     rejects([&] { parse(w, "[weather]\npoll_seconds=3600\nstale_seconds=3600\n"); }, "poll_seconds < stale_seconds");
 }
 void display_formats() {

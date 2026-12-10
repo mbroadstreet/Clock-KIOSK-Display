@@ -70,7 +70,8 @@ private:
 };
 }
 int run_sdl(const ConfigSource& source, ConfigSet presets, ClockWeatherEngine& engine, ClockView& view,
-            std::shared_ptr<const IWeatherProvider> provider, std::function<void()> after_first_frame) {
+            std::shared_ptr<const IWeatherProvider> provider, std::function<void()> after_first_frame,
+            std::function<std::shared_ptr<const IWeatherProvider>(const Config&)> factory) {
     const Sdl sdl;
     const auto& cfg = engine.config();
     const auto flags = static_cast<Uint32>(SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE |
@@ -88,6 +89,13 @@ int run_sdl(const ConfigSource& source, ConfigSet presets, ClockWeatherEngine& e
     SDL_DisableScreenSaver();
     const auto result_event = SDL_RegisterEvents(1);
     if (result_event == static_cast<Uint32>(-1)) fail("SDL_RegisterEvents");
+    struct PendingReload {
+        ConfigSet presets;
+        ReloadCandidate candidate;
+        std::shared_ptr<const IWeatherProvider> provider;
+        std::exception_ptr error;
+    };
+    std::shared_ptr<PendingReload> pending;
     WeatherWorker worker([result_event] {
         SDL_Event wake{};
         wake.type = result_event;
@@ -111,7 +119,10 @@ int run_sdl(const ConfigSource& source, ConfigSet presets, ClockWeatherEngine& e
             case SDLK_q: case SDLK_ESCAPE: return false;
             case SDLK_F1: engine.toggle_overlay(); break;
             case SDLK_i: engine.toggle_compact(); break;
-            case SDLK_w: if (engine.request_weather()) worker.request(); break;
+            case SDLK_w:
+                if (worker.backing_off()) engine.post_toast(en::cooldown);
+                else if (engine.request_weather()) worker.request();
+                break;
             case SDLK_f: {
                 const auto fullscreen = SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN;
                 if (SDL_SetWindowFullscreen(window.get(), fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
@@ -126,20 +137,25 @@ int run_sdl(const ConfigSource& source, ConfigSet presets, ClockWeatherEngine& e
                 break;
             }
             case SDLK_r: {
-                ConfigSet next;
-                FontMap fonts;
-                std::shared_ptr<const IWeatherProvider> replacement;
-                if (engine.reload([&] {
-                    next = load_config(source);
-                    auto c = next.select(next.initial);
-                    fonts = prepare_fonts(c, frame.viewport());
-                    replacement = make_provider(c);
-                    auto snapshot = worker.prepare(replacement);
-                    return ReloadCandidate{std::move(c), std::move(snapshot)};
-                })) {
-                    presets = std::move(next);
-                    view.replace_fonts(std::move(fonts));
-                    worker.configure(std::move(replacement), engine.config().poll_seconds, engine.generation());
+                if (pending) break;
+                try {
+                    auto next = std::make_shared<PendingReload>();
+                    next->presets = load_config(source);
+                    next->candidate.config = next->presets.select(next->presets.initial);
+                    prepare_fonts(next->candidate.config, frame.viewport());
+                    next->provider = factory(next->candidate.config);
+                    worker.stage([next](const std::atomic<bool>& cancel) {
+                        try {
+                            if (next->provider) {
+                                next->candidate.snapshot = next->provider->prepare_reload(cancel);
+                                next->candidate.location = next->provider->location();
+                            }
+                        } catch (...) { next->error = std::current_exception(); }
+                    });
+                    pending = std::move(next);
+                } catch (...) {
+                    const auto error = std::current_exception();
+                    engine.reload([&]() -> ReloadCandidate { std::rethrow_exception(error); });
                 }
                 break;
             }
@@ -155,7 +171,21 @@ int run_sdl(const ConfigSource& source, ConfigSet presets, ClockWeatherEngine& e
         if (received == 0 && *SDL_GetError()) fail("SDL_WaitEventTimeout");
         if (received && !process(event)) break;
         for (int i = 0; i < 64 && SDL_PollEvent(&event); ++i) if (!process(event)) return 0;
-        if (const auto completion = worker.take()) engine.weather_result(completion->generation, completion->snapshot);
+        if (auto completion = worker.take())
+            engine.weather_result(completion->generation, std::move(completion->snapshot), std::move(completion->location));
+        if (worker.staged()) {
+            FontMap fonts;
+            if (engine.reload([&] {
+                if (pending->error) std::rethrow_exception(pending->error);
+                fonts = prepare_fonts(pending->candidate.config, frame.viewport());
+                return std::move(pending->candidate);
+            })) {
+                presets = std::move(pending->presets);
+                view.replace_fonts(std::move(fonts));
+                worker.configure(std::move(pending->provider), engine.config().poll_seconds, engine.generation());
+            }
+            pending.reset();
+        }
         engine.tick();
         frame.present(view, engine, engine.take_dirty());
     }

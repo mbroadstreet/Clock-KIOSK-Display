@@ -187,6 +187,11 @@ struct Parser {
             else if (k == "latitude") { c.latitude = decimal(v, 90); latitude = true; }
             else if (k == "longitude") { c.longitude = decimal(v, 180); longitude = true; }
             else if (k == "query") { if (utf8_count(v) < 3 || utf8_count(v) > 100) bad("query must be 3–100 characters"); c.query = v; }
+            else if (k == "country_code") {
+                if (v.size() != 2 || v.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") != S::npos)
+                    bad("country_code must be two uppercase ASCII letters");
+                c.country_code = v;
+            }
             else if (k == "label") { if (v.empty() || utf8_count(v) > 48) bad("label must be 1–48 characters"); c.location_label = v; label = true; }
             else bad("unknown key");
         } else if (section == "weather") {

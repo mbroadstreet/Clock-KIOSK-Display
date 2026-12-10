@@ -127,12 +127,14 @@ std::string_view age_label(Freshness freshness) {
     return en::missing;
 }
 std::string coords(const DisplayState& s, const Config& c) {
-    if (!s.weather && (!c.latitude || !c.longitude)) return std::string(en::placeholder);
+    if (!s.location && !s.weather && (!c.latitude || !c.longitude)) return std::string(en::placeholder);
     std::ostringstream o;
     o.imbue(std::locale::classic());
-    o << std::fixed << std::setprecision(4) << (s.weather ? s.weather->latitude : *c.latitude) << ", "
-      << (s.weather ? s.weather->longitude : *c.longitude);
+    o << std::fixed << std::setprecision(4) << (s.location ? s.location->latitude : s.weather ? s.weather->latitude : *c.latitude) << ", "
+      << (s.location ? s.location->longitude : s.weather ? s.weather->longitude : *c.longitude);
     if (s.weather) o << " / " << s.weather->zone;
+    else if (s.location && !s.location->zone.empty()) o << " / " << s.location->zone;
+    if (s.location && s.location->cached) o << en::cached_location;
     return o.str();
 }
 double current_scale(Rect a) { return std::clamp(a.h / 63.0, 0.2, 1.0); }
@@ -163,8 +165,9 @@ void location_band(cairo_t* cr, Text& text, Rect b, Rect repaint, double scale, 
     b.y -= b.h - repaint.h;
     const double pt = 11 * scale;
     std::string name;
-    if (!c.location_label.empty()) {
-        std::unique_ptr<gchar, decltype(&g_free)> label(g_utf8_strup(c.location_label.c_str(), -1), g_free);
+    const auto& place = c.location_label.empty() && s.location ? s.location->name : c.location_label;
+    if (!place.empty()) {
+        std::unique_ptr<gchar, decltype(&g_free)> label(g_utf8_strup(place.c_str(), -1), g_free);
         name = std::string(label.get()) + ' ';
     }
     name += en::weather;

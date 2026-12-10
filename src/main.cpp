@@ -1,4 +1,5 @@
 #include "SdlShell.h"
+#include "OpenMeteoProvider.h"
 
 #include <charconv>
 #include <iostream>
@@ -94,22 +95,23 @@ int main(int argc, char* argv[]) {
         auto config = presets.select(presets.initial);
         const Rect v{0, 0, config.width, config.height};
         auto fonts = prepare_fonts(config, v);
-        const auto provider = make_provider(config);
-        auto snapshot = provider ? provider->fetch() : Snapshot{};
+        const auto provider = make_live_provider(config);
+        auto snapshot = provider ? provider->seed() : Snapshot{};
+        auto location = provider ? provider->location() : std::nullopt;
         if (options.mode == Mode::Validate) return 0;
 
         ClockView view(std::move(fonts));
         if (options.mode == Mode::Png) {
             const auto wall = options.render_time ? parse_time(*options.render_time) : system_clock::now();
             const FixedClock clock(local_sample(wall, snapshot ? snapshot->fetched_mono : steady_clock::now()));
-            ClockWeatherEngine engine(clock, config, std::move(snapshot));
+            ClockWeatherEngine engine(clock, config, std::move(snapshot), std::move(location));
             if (options.overlay) engine.toggle_overlay();
             write_png(*options.png, v, config, engine.state(), view);
             return 0;
         }
         const SystemClock clock;
-        ClockWeatherEngine engine(clock, std::move(config), std::move(snapshot));
-        return run_sdl(source, std::move(presets), engine, view, provider);
+        ClockWeatherEngine engine(clock, std::move(config), std::move(snapshot), std::move(location));
+        return run_sdl(source, std::move(presets), engine, view, provider, {}, make_live_provider);
     } catch (const std::exception& e) {
         std::cerr << "clock-kiosk-display: " << e.what() << '\n';
         return 1;
