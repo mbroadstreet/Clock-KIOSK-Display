@@ -12,6 +12,7 @@ void reference() {
     CHECK(r.band1.h == 109 && r.band2.h == 89 && r.band3.h == 122);
     CHECK(r.time.y == 12 && r.time.h == 55 && r.date.y == 67 && r.date.h == 42);
     CHECK(r.band2a.x == 4 && r.band2a.w == 472 && r.band2a.y == 109 && r.band2a.h == 26);
+    CHECK(r.location_repaint.x == 4 && r.location_repaint.w == 472 && r.location_repaint.y == 109 && r.location_repaint.h == 25);
     CHECK(r.band2b.x == 4 && r.band2b.w == 472 && r.band2b.y == 135 && r.band2b.h == 63);
     CHECK(r.forecast.size() == 7 && r.forecast.front().x == 4);
     const std::array<int, 7> expected{{68, 68, 68, 67, 67, 67, 67}};
@@ -29,6 +30,8 @@ void resized() {
         CHECK(l.band3.y + l.band3.h == 15 + e.h);
         CHECK(l.band2a.y == l.band2.y && l.band2a.y + l.band2a.h == l.band2b.y);
         CHECK(l.band2b.y + l.band2b.h == l.band3.y && l.band2a.w == e.w - 8 && l.band2b.w == l.band2a.w);
+        CHECK(l.location_repaint.x == l.band2a.x && l.location_repaint.w == l.band2a.w && l.location_repaint.y == l.band2a.y);
+        CHECK(l.band2a.h - l.location_repaint.h == (e.h < 480 ? 1 : 2));
         const auto group = solve_current_layout(l.band2b, false, true, 104);
         CHECK(group.weather.y - l.band2b.y == (l.band2b.h - group.weather.h) / 2 + e.shift);
         CHECK(group.weather.y == group.moon.y && group.weather.y + group.weather.h <= l.band3.y);

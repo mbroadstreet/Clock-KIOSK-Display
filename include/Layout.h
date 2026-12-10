@@ -6,7 +6,7 @@
 namespace clockdisplay {
 struct Rect { int x = 0, y = 0, w = 0, h = 0; };
 struct Layout {
-    Rect band1, band2, band2a, band2b, band3, time, date;
+    Rect band1, band2, band2a, band2b, band3, time, date, location_repaint;
     std::vector<Rect> forecast;
 };
 struct CurrentLayout { Rect weather, text, moon; };

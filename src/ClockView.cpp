@@ -157,9 +157,10 @@ void current_band(cairo_t* cr, Text& text, Rect a, const DisplayState& s, const 
     text.draw(strip(group.text, top, first), temperature, temp_size, p.weather_text, false, true, 1, Vertical::Ink);
     text.draw(strip(group.text, top + first + fit_gap, second), condition, condition_size, p.weather_text, false, true, 1, Vertical::Ink);
 }
-void location_band(cairo_t* cr, Text& text, Rect b, double scale, const DisplayState& s, const Config& c) {
-    if (!visible(cr, b)) return;
-    Clip band(cr, b);
+void location_band(cairo_t* cr, Text& text, Rect b, Rect repaint, double scale, const DisplayState& s, const Config& c) {
+    if (!visible(cr, repaint)) return;
+    Clip band(cr, repaint);
+    b.y -= b.h - repaint.h;
     const double pt = 11 * scale;
     std::string name;
     if (!c.location_label.empty()) {
@@ -253,7 +254,7 @@ void ClockView::render(cairo_t* cr, Rect v, const DisplayState& state, const Con
     text.draw(layout.date, state.date, cfg.visual.date_size_pt * scale, cfg.visual.palette.date,
               true, true, 1, Vertical::Ink, scaled_px(2, scale));
     const bool usable = state.weather && state.freshness != Freshness::Expired && state.freshness != Freshness::Unavailable;
-    location_band(cr, text, layout.band2a, current_scale(layout.band2b), state, cfg);
+    location_band(cr, text, layout.band2a, layout.location_repaint, current_scale(layout.band2b), state, cfg);
     current_band(cr, text, layout.band2b, state, cfg, usable);
     forecast_band(cr, text, layout, state, cfg, usable);
     if (state.overlay) overlay(cr, text, overlay_rect(v), state, cfg);
@@ -272,7 +273,7 @@ std::vector<Rect> dirty_rects(Rect v, const DisplayState& state, const Config& c
     if (has(dirty, DirtyRegion::TimeOnly)) result.push_back(l.time);
     if (has(dirty, DirtyRegion::Weather)) result.push_back({v.x, l.band2.y, v.w, l.band2.h + l.band3.h});
     else {
-        if (has(dirty, DirtyRegion::Location)) result.push_back(l.band2a);
+        if (has(dirty, DirtyRegion::Location)) result.push_back(l.location_repaint);
         if (has(dirty, DirtyRegion::Icons) && !state.compact && cfg.visual.show_moon_phase) result.push_back(l.band2b);
     }
     if (has(dirty, DirtyRegion::Overlay)) result.push_back(overlay_rect(v));

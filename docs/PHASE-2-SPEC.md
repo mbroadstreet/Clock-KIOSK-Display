@@ -79,6 +79,11 @@ font is Liberation Sans. At reference size:
 On resize, round Band 2A proportionally within Band 2 and give the remaining
 pixels to Band 2B. Turning only the moon off removes its slot and re-centers the
 remaining weather group; configuration keys are defined in the INI schema.
+Raise the Band 2A header and its inline badge by 1 px at 480×320. On resize,
+round `band2a_height / 26` to the nearest pixel. Paint and repaint only the
+intersection of the lifted header envelope and Band 2A (`x=4`, `y=109`,
+`472×25` at reference size); the 26 px band itself does not move.
+
 In Band 2B, shift the icon boxes and the temperature/condition stack down 2 px
 from center at 480×320 (also in compact for the text stack). On resize, round
 `2 × band2b_height / 63` to the nearest pixel and cap the shift to available

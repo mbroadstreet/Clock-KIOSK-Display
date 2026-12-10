@@ -170,7 +170,8 @@ void badge_dirty_pixels() {
     t.advance(milliseconds(1)); e.tick();
     const auto dirty = e.take_dirty();
     const auto rects = dirty_rects(viewport, e.state(), e.config(), dirty);
-    const auto expected = solve_layout(viewport, c).band2a;
+    const auto expected = solve_layout(viewport, c).location_repaint;
+    CHECK(expected.x == 4 && expected.y == 109 && expected.w == 472 && expected.h == 25);
     CHECK(rects.size() == 2 && has(dirty, DirtyRegion::TimeOnly) && has(dirty, DirtyRegion::Location));
     CHECK(rects.back().x == expected.x && rects.back().y == expected.y && rects.back().w == expected.w && rects.back().h == expected.h);
     for (const auto r : rects) {

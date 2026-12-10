@@ -21,6 +21,10 @@ Layout solve_layout(Rect v, const Config& cfg) {
     const int a = static_cast<int>(std::lround(b2 * (26.0 / 89)));
     out.band2a = {x, out.band2.y, inner, a};
     out.band2b = {x, out.band2.y + a, inner, b2 - a};
+    // Translate the header paint envelope upward, intersected with Band 2A.
+    // Keep the full width to clear both the old and new inline badge layouts.
+    const int header_lift = static_cast<int>(std::lround(a / 26.0));
+    out.location_repaint = {x, out.band2a.y, inner, a - header_lift};
     const int cols = std::min(cfg.visual.forecast_days, w < 300 ? 3 : w < 360 ? 5 : 7);
     int col_x = x;
     for (int i = 0; i < cols; ++i) {
