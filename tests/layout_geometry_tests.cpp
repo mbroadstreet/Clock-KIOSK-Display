@@ -21,14 +21,17 @@ void reference() {
     CHECK(r.forecast.back().x + r.forecast.back().w == 476);
 }
 void resized() {
-    struct Expected { int w, h, b1, b2, b3, n; };
-    for (auto e : {Expected{320, 240, 82, 67, 91, 5}, {800, 480, 164, 134, 182, 7},
-                   {1280, 720, 245, 200, 275, 7}, {481, 321, 109, 89, 123, 7}}) {
+    struct Expected { int w, h, b1, b2, b3, n, shift; };
+    for (auto e : {Expected{320, 240, 82, 67, 91, 5, 1}, {800, 480, 164, 134, 182, 7, 3},
+                   {1280, 720, 245, 200, 275, 7, 5}, {481, 321, 109, 89, 123, 7, 2}}) {
         const auto l = solve_layout({23, 15, e.w, e.h}, {});
         CHECK(l.band1.y == 15 && l.band1.h == e.b1 && l.band2.h == e.b2 && l.band3.h == e.b3);
         CHECK(l.band3.y + l.band3.h == 15 + e.h);
         CHECK(l.band2a.y == l.band2.y && l.band2a.y + l.band2a.h == l.band2b.y);
         CHECK(l.band2b.y + l.band2b.h == l.band3.y && l.band2a.w == e.w - 8 && l.band2b.w == l.band2a.w);
+        const auto group = solve_current_layout(l.band2b, false, true, 104);
+        CHECK(group.weather.y - l.band2b.y == (l.band2b.h - group.weather.h) / 2 + e.shift);
+        CHECK(group.weather.y == group.moon.y && group.weather.y + group.weather.h <= l.band3.y);
         CHECK(l.forecast.size() == static_cast<unsigned>(e.n));
         int x = 27;
         for (const auto& r : l.forecast) {
@@ -58,6 +61,9 @@ void current_group() {
     const auto a = solve_layout({0, 0, 480, 320}, {}).band2b;
     const auto g = solve_current_layout(a, false, true, 104);
     CHECK(g.weather.w == 40 && g.weather.h == 40 && g.moon.w == 40 && g.moon.h == 40 && g.weather.y == g.moon.y);
+    CHECK(g.weather.y == 148);
+    CHECK(current_cluster_top(63, 45) == 11 && current_cluster_top(31, 26) == 3);
+    CHECK(current_cluster_top(4, 4) == 0 && current_cluster_top(4, 3) == 0);
     CHECK(g.text.x - (g.weather.x + g.weather.w) == 6 && g.moon.x - (g.text.x + g.text.w) == 6);
     CHECK(g.text.x * 2 + g.text.w == 480 && g.weather.x + g.moon.x + g.moon.w == 480);
     const auto moonless = solve_current_layout(a, false, false, 104);

@@ -153,7 +153,7 @@ void current_band(cairo_t* cr, Text& text, Rect a, const DisplayState& s, const 
     const int gap = std::max(1, scaled_px(5, scale));
     const int second = std::min(a.h, cm.ink.height), first = std::min(a.h - second, tm.ink.height);
     const int fit_gap = std::min(gap, a.h - first - second);
-    const int top = (a.h - first - fit_gap - second) / 2;
+    const int top = current_cluster_top(a.h, first + fit_gap + second);
     text.draw(strip(group.text, top, first), temperature, temp_size, p.weather_text, false, true, 1, Vertical::Ink);
     text.draw(strip(group.text, top + first + fit_gap, second), condition, condition_size, p.weather_text, false, true, 1, Vertical::Ink);
 }

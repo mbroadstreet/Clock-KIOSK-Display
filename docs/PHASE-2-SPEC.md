@@ -79,6 +79,10 @@ font is Liberation Sans. At reference size:
 On resize, round Band 2A proportionally within Band 2 and give the remaining
 pixels to Band 2B. Turning only the moon off removes its slot and re-centers the
 remaining weather group; configuration keys are defined in the INI schema.
+In Band 2B, shift the icon boxes and the temperature/condition stack down 2 px
+from center at 480×320 (also in compact for the text stack). On resize, round
+`2 × band2b_height / 63` to the nearest pixel and cap the shift to available
+space without changing band bounds or the temperature-to-condition ink gap.
 
 The time, date and location header use a stepped blue-grey palette (`#4F6475`,
 `#464C5C`, `#464C56`); these are separate solid colors, not a per-glyph gradient.

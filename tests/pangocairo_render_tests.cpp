@@ -252,6 +252,8 @@ void typography() {
     }
     const auto wanted_temp = reference_ink("37\u00b0F", "Liberation Sans 26");
     const auto wanted_condition = reference_ink("scattered clouds", "Liberation Sans 11");
+    const int centered_top = l.band2b.y + (l.band2b.h - wanted_temp.h - 5 - wanted_condition.h) / 2;
+    CHECK(std::abs(a.y - centered_top - 2) <= 1);
     const auto first_line = drawn_ink(compact, viewport.w, {a.x, a.y, a.w, wanted_temp.h + 1});
     const int next_y = a.y + wanted_temp.h + 1;
     const auto second_line = drawn_ink(compact, viewport.w, {a.x, next_y, a.w, a.y + a.h - next_y});

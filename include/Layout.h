@@ -11,6 +11,7 @@ struct Layout {
 };
 struct CurrentLayout { Rect weather, text, moon; };
 Layout solve_layout(Rect viewport, const Config& cfg);
-CurrentLayout solve_current_layout(Rect band2a, bool compact, bool show_moon, int text_width);
+CurrentLayout solve_current_layout(Rect band2b, bool compact, bool show_moon, int text_width);
+int current_cluster_top(int band_height, int content_height);
 double clock_font_scale(Rect viewport);
 }

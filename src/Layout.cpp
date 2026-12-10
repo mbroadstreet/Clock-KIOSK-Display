@@ -31,6 +31,12 @@ Layout solve_layout(Rect v, const Config& cfg) {
     return out;
 }
 
+int current_cluster_top(int band_height, int content_height) {
+    const int slack = std::max(0, band_height - content_height);
+    const int shift = static_cast<int>(std::lround(2.0 * band_height / 63));
+    return std::clamp(slack / 2 + shift, 0, slack);
+}
+
 CurrentLayout solve_current_layout(Rect r, bool compact, bool show_moon, int text_width) {
     if (compact) return {{}, r, {}};
     const int n = show_moon ? 2 : 1;
@@ -39,7 +45,7 @@ CurrentLayout solve_current_layout(Rect r, bool compact, bool show_moon, int tex
     const int gap = side > 0 ? std::min(static_cast<int>(std::lround(6 * scale)), side / 2) : 0;
     const int w = std::clamp(text_width, 0, r.w - n * (side + gap));
     const int x = r.x + (r.w - w - n * (side + gap)) / 2;
-    const int y = r.y + (r.h - side) / 2;
+    const int y = r.y + current_cluster_top(r.h, side);
     const Rect weather{x, y, side, side};
     const Rect text{x + side + gap, r.y, w, r.h};
     const Rect moon = show_moon ? Rect{text.x + text.w + gap, y, side, side} : Rect{};
