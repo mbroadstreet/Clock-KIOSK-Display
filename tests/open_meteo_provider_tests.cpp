@@ -149,6 +149,27 @@ void good_and_backoff() {
     rejects([&] { variant.fetch(); }, "status 429");
     CHECK(variant.retry_at() == now + seconds(66));
 }
+void wind_unit_aliases() {
+    Workspace w;
+    cache_in(w);
+    auto body = json::parse(good);
+    body["current_units"]["wind_speed_10m"] = "mp/h";
+    const auto imperial = body.dump();
+    body["current_units"]["wind_speed_10m"] = "km/h";
+    const auto metric = body.dump();
+    body["current_units"]["wind_speed_10m"] = "kmh";
+    Server server({{200, imperial}, {200, metric}, {200, body.dump()}});
+    auto p = OpenMeteoTestAccess::provider(live(), server.url());
+    CHECK(p.fetch()->wind == 5);
+    CHECK(p.seed()->wind == 5);
+    auto c = live();
+    c.temperature_unit = TemperatureUnit::Celsius;
+    auto m = OpenMeteoTestAccess::provider(c, server.url());
+    CHECK(m.fetch()->wind == 5);
+    CHECK(m.fetch()->wind == 5);
+    CHECK(m.seed()->wind == 5);
+    CHECK(server.requests().size() == 3);
+}
 void bad_responses() {
     Workspace w;
     cache_in(w);
@@ -298,6 +319,7 @@ int main(int argc, char** argv) {
     good.assign(std::istreambuf_iterator<char>(input), {});
     if (good.empty()) return 2;
     return run({{"seven-day forecast, attribution, 500/429, capped jittered backoff and reset", good_and_backoff},
+                {"live and LKG wind label aliases", wind_unit_aliases},
                 {"redirect, oversized body, malformed and incomplete JSON", bad_responses},
                 {"isolated TCP connect timeout, total timeout and shutdown cancellation", timeouts_and_cancel},
                 {"geocoding, atomic private cache, cold age, scope, explicit override", geo_and_cache},

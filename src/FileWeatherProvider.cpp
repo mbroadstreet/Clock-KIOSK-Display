@@ -41,10 +41,10 @@ double wind(const Json& value, const Json& units, TemperatureUnit output) {
     constexpr auto field = "wind_speed_10m";
     const auto u = text(units.at(field), field);
     auto n = number(value, field, 0, 1000);
-    if (u == "mph") n *= 1.609344;
+    if (u == "mph" || u == "mp/h") n *= 1.609344;
     else if (u == "m/s") n *= 3.6;
     else if (u == "kn") n *= 1.852;
-    else if (u != "km/h") bad(field);
+    else if (u != "km/h" && u != "kmh") bad(field);
     return output == TemperatureUnit::Celsius ? n : n / 1.609344;
 }
 WeatherSnapshot parse(std::string_view input, TemperatureUnit output) {

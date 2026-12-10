@@ -31,6 +31,22 @@ void normalized() {
     const auto derived = FileWeatherProvider(w.write("derived.json", text), TemperatureUnit::Fahrenheit).fetch();
     CHECK(derived->open_meteo_attribution);
 }
+void wind_unit_aliases() {
+    Workspace w;
+    constexpr std::string_view field = "\"wind_speed_10m\": \"mph\"";
+    for (const auto* unit : {"mph", "mp/h", "kmh", "km/h"}) {
+        auto body = reference();
+        const auto at = body.find(field);
+        CHECK(at != std::string::npos);
+        body.replace(at, field.size(), std::string("\"wind_speed_10m\": \"") + unit + '"');
+        const auto path = w.write("wind.json", body);
+        const bool imperial = std::string_view(unit).substr(0, 1) == "m";
+        const auto f = FileWeatherProvider(path, TemperatureUnit::Fahrenheit).fetch();
+        const auto c = FileWeatherProvider(path, TemperatureUnit::Celsius).fetch();
+        CHECK(std::abs(f->wind - (imperial ? 5 : 5 / 1.609344)) < 1e-9);
+        CHECK(std::abs(c->wind - (imperial ? 5 * 1.609344 : 5)) < 1e-9);
+    }
+}
 void malformed() {
     Workspace w;
     const auto open = [](auto path) { return FileWeatherProvider(path, TemperatureUnit::Fahrenheit).fetch(); };
@@ -118,7 +134,8 @@ void periodic_refresh() {
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     fixtures = argv[1];
-    return run({{"Open-Meteo schema and unit normalization", normalized}, {"malformed, incomplete, oversized and nonregular inputs", malformed},
+    return run({{"Open-Meteo schema and unit normalization", normalized}, {"imperial and metric wind label aliases", wind_unit_aliases},
+                {"malformed, incomplete, oversized and nonregular inputs", malformed},
                 {"civil ISO weekdays including leap days", iso_dates}, {"W worker fail-closed and later recovery", refresh_recovery},
                 {"worker periodic wake and tagged result", periodic_refresh}});
 }
