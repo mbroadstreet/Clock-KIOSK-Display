@@ -143,7 +143,8 @@ void current_band(cairo_t* cr, Text& text, Rect a, const DisplayState& s, const 
     if (!visible(cr, a)) return;
     Clip band(cr, a);
     const auto& p = c.visual.palette;
-    const double scale = current_scale(a), temp_size = c.visual.weather_temp_size_pt * scale, condition_size = 11 * scale;
+    const double scale = current_scale(a), temp_size = c.visual.weather_temp_size_pt * scale;
+    const double condition_size = Visual::current_condition_size_pt * scale;
     const auto temperature = usable ? temp(s.weather->temperature) + unit(s.weather->units) : std::string(en::placeholder);
     const auto condition = usable ? wmo_to_label(s.weather->wmo) : en::unavailable;
     const auto tm = text.measure(temperature, temp_size), cm = text.measure(condition, condition_size);

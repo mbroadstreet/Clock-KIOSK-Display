@@ -18,6 +18,7 @@ struct Palette {
     Color icon_sun{0x8d5126}, icon_moon{0x5c5a80}, icon_cloud{0x828282}, icon_rain{0x446478}, icon_snow{0xb7b6b7};
 };
 struct Visual {
+    static constexpr int current_condition_size_pt = 12; // Band 2B only; not an INI key.
     std::string locale = "en", font_family = "Liberation Sans";
     bool show_seconds = true, use_24h = false, time_leading_zero = false, date_leading_zero = false;
     int margin_top_px = 12, time_size_pt = 35, date_size_pt = 24, forecast_day_size_pt = 10;

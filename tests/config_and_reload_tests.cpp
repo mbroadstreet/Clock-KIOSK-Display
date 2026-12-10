@@ -15,7 +15,7 @@ void defaults() {
     CHECK(c.width == 480 && c.height == 320 && c.fullscreen);
     CHECK(c.visual.font_family == "Liberation Sans" && c.visual.time_size_pt == 35 && c.visual.date_size_pt == 24);
     CHECK(c.visual.forecast_day_size_pt == 10);
-    CHECK(c.visual.weather_temp_size_pt == 26);
+    CHECK(c.visual.weather_temp_size_pt == 26 && c.visual.current_condition_size_pt == 12);
     CHECK(c.visual.show_seconds && !c.visual.use_24h && !c.visual.time_leading_zero && !c.visual.date_leading_zero);
     CHECK(c.location_label == "Spokane" && c.latitude == 47.6588 && c.longitude == -117.4260);
     CHECK(c.visual.forecast_days == 7 && !c.weather_file && c.temperature_unit == TemperatureUnit::Fahrenheit);
