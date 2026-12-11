@@ -204,18 +204,36 @@ Rect drawn_ink(const std::vector<std::uint32_t>& px, int stride, Rect r) {
     }
     return {left, top, std::max(0, right - left), std::max(0, bottom - top)};
 }
-Rect reference_ink(const char* label, const char* font) {
+Rect reference_ink(const char* label, const char* font, int* diagnostic_gap = nullptr) {
     Image image(480, 62);
     auto* layout = pango_cairo_create_layout(image.cr.get());
     auto* desc = pango_font_description_from_string(font);
     pango_cairo_context_set_resolution(pango_layout_get_context(layout), 96);
     pango_layout_set_font_description(layout, desc);
     pango_layout_set_text(layout, label, -1);
+    if (diagnostic_gap) {
+        auto* attrs = pango_attr_list_new();
+        auto* digits = pango_attr_size_new(385 * PANGO_SCALE / 10);
+        digits->end_index = 8;
+        pango_attr_list_insert(attrs, digits);
+        pango_layout_set_attributes(layout, attrs);
+        pango_attr_list_unref(attrs);
+        PangoRectangle space{};
+        pango_layout_index_to_pos(layout, 8, &space);
+        *diagnostic_gap = PANGO_PIXELS(space.x + space.width / 2);
+    }
     cairo_set_source_rgb(image.cr.get(), 0.46, 0.46, 0.46);
     pango_cairo_show_layout(image.cr.get(), layout);
     pango_font_description_free(desc);
     g_object_unref(layout);
-    return drawn_ink(image.pixels(), image.w, {0, 0, image.w, image.h});
+    const auto pixels = image.pixels();
+    if (diagnostic_gap) {
+        const int x = *diagnostic_gap;
+        const auto left = drawn_ink(pixels, image.w, {0, 0, x, image.h});
+        const auto right = drawn_ink(pixels, image.w, {x, 0, image.w - x, image.h});
+        *diagnostic_gap = right.x - (left.x + left.w);
+    }
+    return drawn_ink(pixels, image.w, {0, 0, image.w, image.h});
 }
 void typography() {
     FakeClock t;
@@ -227,9 +245,20 @@ void typography() {
     const auto l = solve_layout(viewport, c);
     const auto normal = draw_frame(view, e);
     const auto time = drawn_ink(normal, viewport.w, l.time), date = drawn_ink(normal, viewport.w, l.date);
-    const auto want_time = reference_ink("12:59:59 PM", "Liberation Sans Bold 35");
     const auto want_date = reference_ink("12/29/2026", "Liberation Sans Bold 24");
-    CHECK(time.w > 0 && date.w > 0 && std::abs(time.w - want_time.w) <= 2 && std::abs(time.h - want_time.h) <= 1);
+    const auto want_suffix = reference_ink("PM", "Liberation Sans Bold 31.5");
+    const auto legacy_suffix = reference_ink("PM", "Liberation Sans Bold 35");
+    const auto want_digits = reference_ink("12:59:59", "Liberation Sans Bold 38.5");
+    const int split = time.x + time.w - want_suffix.w - 3; // Inside the separator's empty ink columns.
+    const auto digits = drawn_ink(normal, viewport.w, {0, l.time.y, split, l.time.h});
+    const auto suffix = drawn_ink(normal, viewport.w, {split, l.time.y, viewport.w - split, l.time.h});
+    CHECK(digits.h == want_digits.h && digits.h >= 36 && digits.h <= 38);
+    CHECK(std::abs(digits.w - want_digits.w) <= 1 && suffix.h == want_suffix.h && suffix.h < legacy_suffix.h);
+    CHECK(std::abs(suffix.w - want_suffix.w) <= 1 && suffix.h >= 28 && suffix.h <= 29);
+    const int gap = suffix.x - (digits.x + digits.w);
+    int diagnostic_gap = 0;
+    reference_ink("12:59:59 PM", "Liberation Sans Bold 35", &diagnostic_gap);
+    CHECK(std::abs(diagnostic_gap - gap - 3) <= 1);
     CHECK(std::abs(date.w - want_date.w) <= 2 && std::abs(date.h - want_date.h) <= 1);
     CHECK(date.y - (time.y + time.h) > 0 && date.y - (time.y + time.h) < 20);
     const auto first = l.forecast.front();
@@ -239,6 +268,21 @@ void typography() {
 
     e.toggle_compact();
     const auto compact = draw_frame(view, e);
+    CHECK(std::equal(normal.begin(), normal.begin() + l.date.y * viewport.w, compact.begin()));
+    for (const Rect v : {viewport, Rect{0, 0, 320, 240}, Rect{0, 0, 800, 480},
+                         Rect{0, 0, 1280, 720}, Rect{0, 0, 481, 321}}) {
+        for (const char* label : {"12:59:59 PM", "23:59:59"}) {
+            auto state = e.state();
+            state.time = label;
+            const auto row = solve_layout(v, c).time;
+            Image frame(v.w, v.h);
+            view.render(frame.cr.get(), v, state, c);
+            const auto ink = drawn_ink(frame.pixels(), v.w, row);
+            CHECK(ink.w > 0 && ink.h > 0 && ink.x > row.x && ink.x + ink.w < row.x + row.w);
+            CHECK(ink.y > row.y && ink.y + ink.h < row.y + row.h);
+            CHECK(std::abs(ink.x * 2 + ink.w - v.w) <= 3);
+        }
+    }
     const auto a = drawn_ink(compact, viewport.w, l.band2b), b = drawn_ink(compact, viewport.w, l.band2a);
     CHECK(a.h > 0 && std::abs(2 * a.x + a.w - 480) <= 2);
     CHECK(b.h > 0 && std::abs(2 * b.x + b.w - 480) <= 3);

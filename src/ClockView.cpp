@@ -43,6 +43,47 @@ public:
         setup(value, size, false, -1, false, 1);
         return metrics();
     }
+    void draw_time(Rect r, int legacy_top, std::string_view value, double size, Color rgb, int inset_bottom, int tighten) {
+        if (!visible(cr_, r) || value.empty()) return;
+        Clip leaf(cr_, r);
+        setup(value, size, true, r.w * PANGO_SCALE, false, 1);
+        const auto old = metrics();
+        const int room = std::max(0, r.y + r.h - legacy_top - old.ink.height);
+        const int baseline = legacy_top + std::max(0, room - inset_bottom) - old.ink.y + old.baseline;
+        const auto split = value.find(' ');
+        auto* attrs = pango_attr_list_new();
+        const auto add = [attrs](PangoAttribute* attr, std::size_t first, std::size_t last) {
+            attr->start_index = static_cast<guint>(first);
+            attr->end_index = static_cast<guint>(last);
+            pango_attr_list_insert(attrs, attr);
+        };
+        add(pango_attr_size_new(static_cast<int>(std::lround(size * 1.10 * PANGO_SCALE))),
+            0, std::min(split, value.size()));
+        if (split != std::string_view::npos) {
+            // Replace only the separator's advance, keeping one Pango line and baseline.
+            pango_layout_set_attributes(layout_.get(), attrs);
+            PangoRectangle separator{};
+            pango_layout_index_to_pos(layout_.get(), static_cast<int>(split), &separator);
+            auto* final_attrs = pango_attr_list_copy(attrs);
+            pango_attr_list_unref(attrs);
+            const PangoRectangle empty{};
+            const PangoRectangle space{0, 0, std::max(0, separator.width - tighten * PANGO_SCALE), 0};
+            auto* shape = pango_attr_shape_new(&empty, &space);
+            shape->start_index = static_cast<guint>(split);
+            shape->end_index = shape->start_index + 1;
+            pango_attr_list_insert(final_attrs, shape);
+            auto* suffix = pango_attr_size_new(static_cast<int>(std::lround(size * 0.90 * PANGO_SCALE)));
+            suffix->start_index = shape->end_index;
+            pango_attr_list_insert(final_attrs, suffix);
+            attrs = final_attrs;
+        }
+        pango_layout_set_attributes(layout_.get(), attrs);
+        pango_attr_list_unref(attrs);
+        const auto m = metrics();
+        tint(cr_, rgb);
+        cairo_move_to(cr_, r.x + std::max(0, (r.w - m.ink.width) / 2) - m.ink.x, baseline - m.baseline);
+        pango_cairo_show_layout(cr_, layout_.get());
+    }
     void draw(Rect r, std::string_view value, double size, Color rgb, bool bold = false, bool center = true, int lines = 1,
               Vertical anchor = Vertical::Logical, int offset = 0, std::optional<Color> suffix = {}) {
         if (!visible(cr_, r) || value.empty()) return;
@@ -253,8 +294,8 @@ void ClockView::render(cairo_t* cr, Rect v, const DisplayState& state, const Con
     const auto layout = solve_layout(v, cfg);
     Text text(cr, fonts_.get(), cfg.visual.font_family);
     const double scale = clock_font_scale(v);
-    text.draw(layout.time, state.time, cfg.visual.time_size_pt * scale, cfg.visual.palette.time,
-              true, true, 1, Vertical::InkBottom, scaled_px(4, scale));
+    text.draw_time(layout.time, v.y + std::min(layout.band1.h, cfg.visual.margin_top_px), state.time,
+                   cfg.visual.time_size_pt * scale, cfg.visual.palette.time, scaled_px(4, scale), scaled_px(3, scale));
     text.draw(layout.date, state.date, cfg.visual.date_size_pt * scale, cfg.visual.palette.date,
               true, true, 1, Vertical::Ink, scaled_px(2, scale));
     const bool usable = state.weather && state.freshness != Freshness::Expired && state.freshness != Freshness::Unavailable;

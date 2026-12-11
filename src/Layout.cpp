@@ -15,7 +15,9 @@ Layout solve_layout(Rect v, const Config& cfg) {
     const int top = std::min(b1, cfg.visual.margin_top_px);
     const int avail = b1 - top;
     const int time = static_cast<int>(std::lround(avail * (55.0 / 97)));
-    out.time = {v.x, v.y + top, w, time};
+    // Expand the paint/upload envelope upwards without moving the date edge.
+    const int lift = std::min(top, static_cast<int>(std::lround(5 * clock_font_scale(v))));
+    out.time = {v.x, v.y + top - lift, w, time + lift};
     out.date = {v.x, v.y + top + time, w, avail - time};
     const int inset = std::min(4, w / 2), inner = w - 2 * inset, x = v.x + inset;
     const int a = static_cast<int>(std::lround(b2 * (26.0 / 89)));

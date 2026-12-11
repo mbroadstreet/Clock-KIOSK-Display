@@ -10,7 +10,7 @@ namespace {
 void reference() {
     const auto r = solve_layout({0, 0, 480, 320}, {});
     CHECK(r.band1.h == 109 && r.band2.h == 89 && r.band3.h == 122);
-    CHECK(r.time.y == 12 && r.time.h == 55 && r.date.y == 67 && r.date.h == 42);
+    CHECK(r.time.y == 7 && r.time.h == 60 && r.date.y == 67 && r.date.h == 42);
     CHECK(r.band2a.x == 4 && r.band2a.w == 472 && r.band2a.y == 109 && r.band2a.h == 26);
     CHECK(r.location_repaint.x == 4 && r.location_repaint.w == 472 && r.location_repaint.y == 109 && r.location_repaint.h == 25);
     CHECK(r.band2b.x == 4 && r.band2b.w == 472 && r.band2b.y == 135 && r.band2b.h == 63);
