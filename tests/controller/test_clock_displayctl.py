@@ -40,6 +40,10 @@ class ControllerTests(unittest.TestCase):
             'PYTHONDONTWRITEBYTECODE': '1', 'LANG': 'C.UTF-8', 'CLOCK_DISPLAY_BACKEND': 'dummy',
             'CLOCK_DISPLAY_TEST_ROOT': str(self.root), 'CLOCK_DISPLAY_BIN': str(self.binary),
         }
+        self.commands = self.root / 'commands'
+        self.commands.mkdir()
+        self.env['PATH'] = str(self.commands) + os.pathsep + os.defpath
+        self.stub_session()
         libc = ctypes.CDLL(None, use_errno=True)
         previous = ctypes.c_int()
         self.assertEqual(libc.prctl(37, ctypes.byref(previous), 0, 0, 0), 0, ctypes.get_errno())
@@ -130,6 +134,98 @@ class ControllerTests(unittest.TestCase):
             signal.pidfd_send_signal(fd, sig)
         finally:
             os.close(fd)
+
+    def stub_session(self, sessions=(), manager='', broken=False):
+        for name in ('loginctl', 'systemctl'):
+            stub = self.commands / name
+            stub.write_text('#!/usr/bin/python3\n' + f'sessions = {dict(sessions)!r}\nmanager = {manager!r}\n' +
+                            f'broken = {broken!r}\n' + r'''import sys
+from pathlib import Path
+with Path('session-queries').open('a') as log:
+    print(Path(sys.argv[0]).name, *sys.argv[1:], file=log)
+if broken:
+    sys.exit(1)
+if sys.argv[1] == 'list-sessions':
+    print('\n'.join(sessions))
+elif sys.argv[1] == 'show-session':
+    print(sessions[sys.argv[2]])
+elif sys.argv[1:] == ['--user', 'show-environment']:
+    print(manager)
+else:
+    sys.exit(2)
+''')
+            stub.chmod(0o700)
+
+    def desktop(self, kind='x11', remote='no', leader=''):
+        return f'User={os.getuid()}\nState=active\nRemote={remote}\nType={kind}\nDisplay=:43123\nLeader={leader}'
+
+    def test_bare_ssh_x11(self):
+        auth = self.root / 'authority'
+        auth.touch(mode=0o600)
+        self.stub_session([('c1', self.desktop())], f'DISPLAY=:43123\nXAUTHORITY={auth}')
+        row = self.start(CLOCK_DISPLAY_BACKEND='auto')
+        pid = row['identity'][0]
+        self.assertIn(b'DISPLAY=:43123', self.child_env(pid))
+        self.assertIn(os.fsencode(f'XAUTHORITY={auth}'), self.child_env(pid))
+        self.call(0, 'stop')
+        self.reap(pid, signal.SIGTERM)
+
+    def test_bare_ssh_wayland(self):
+        path = self.runtime / 'wl-ssh'
+        self.stub_session([('c1', self.desktop('wayland'))], f'WAYLAND_DISPLAY={path.name}')
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+            listener.bind(str(path))
+            for extra in ({}, {'DISPLAY': ':99'}):
+                row = self.start(CLOCK_DISPLAY_BACKEND='auto', **extra)
+                pid = row['identity'][0]
+                env = self.child_env(pid)
+                self.assertIn(b'SDL_VIDEODRIVER=wayland', env)
+                self.assertIn(b'WAYLAND_DISPLAY=wl-ssh', env)
+                self.assertFalse(any(e.startswith((b'DISPLAY=', b'XAUTHORITY=')) for e in env))
+                self.call(0, 'stop')
+                self.reap(pid, signal.SIGTERM)
+
+    def test_discovery_refuses_missing_ambiguous_remote_or_wrong_backend(self):
+        local = self.desktop()
+        for rows, backend, diagnostic, broken in (
+            ([], 'auto', b'found 0', False),
+            ([('c1', local), ('c2', local)], 'auto', b'found 2', False),
+            ([('c1', self.desktop(remote='yes'))], 'auto', b'found 0', False),
+            ([], 'auto', b'Cannot query graphical session via loginctl', True),
+            ([('c1', local)], 'wayland', b'does not match', False),
+            ([('c1', self.desktop('wayland'))], 'x11', b'does not match', False),
+        ):
+            with self.subTest(rows=rows, backend=backend):
+                self.stub_session(rows, broken=broken)
+                self.assertIn(diagnostic, self.call(1, 'start', CLOCK_DISPLAY_BACKEND=backend).stderr)
+                self.assertEqual(list(self.runtime.iterdir()), [])
+
+    def test_discovered_authority_must_be_unique_and_readable_regular(self):
+        auth = self.root / 'authority'
+        auth.touch(mode=0o600)
+        proc_env = dict(self.env, DISPLAY=':43123', XAUTHORITY=str(auth))
+        with subprocess.Popen(['/bin/sleep', '10'], env=proc_env) as leader:
+            try:
+                for manager, session, diagnostic in (
+                    ('', self.desktop('x11').replace(':43123', ':43124'), b'absent or ambiguous'),
+                    (f'DISPLAY=:43123\nXAUTHORITY={self.root}', self.desktop(leader=str(leader.pid)), b'absent or ambiguous'),
+                    (f'DISPLAY=:43124\nXAUTHORITY={self.root}', self.desktop().replace(':43123', ':43124'), b'readable regular file'),
+                    (f'DISPLAY=:43124\nXAUTHORITY={self.root / "missing"}', self.desktop().replace(':43123', ':43124'), b'No such file'),
+                ):
+                    with self.subTest(diagnostic=diagnostic, manager=manager):
+                        self.stub_session([('c1', session)], manager)
+                        self.assertIn(diagnostic, self.call(1, 'start', CLOCK_DISPLAY_BACKEND='auto').stderr)
+                        self.assertEqual(list(self.runtime.iterdir()), [])
+            finally:
+                leader.terminate()
+
+    def test_explicit_session_validation_never_discovers(self):
+        self.stub_session(broken=True)
+        for env in ({'XDG_SESSION_TYPE': 'x11'}, {'XDG_SESSION_TYPE': 'wayland'}, {'WAYLAND_DISPLAY': '../bad'},
+                    {'DISPLAY': 'remote.invalid:0', 'XAUTHORITY': '/unused'}):
+            self.call(1, 'start', CLOCK_DISPLAY_BACKEND='auto', **env)
+        self.assertFalse((self.root / 'session-queries').exists())
+        self.assertEqual(list(self.runtime.iterdir()), [])
 
     def test_x11_validation_and_child_binding(self):
         args = {'CLOCK_DISPLAY_BACKEND': 'x11'}

@@ -120,23 +120,123 @@ def publish(parent, row):
             pass
 
 
+LOCAL_DISPLAY = re.compile(r'(?:unix)?:[0-9]{1,6}(?:\.[0-9]{1,6})?')
+GRAPHICAL = {'x11', 'wayland'}
+SESSION_KEYS = {'DISPLAY', 'XAUTHORITY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'XDG_SESSION_TYPE'}
+
+
+def session_command(argv, deadline):
+    try:
+        return subprocess.run(argv, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, timeout=max(0, deadline - time.monotonic())).stdout
+    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+        raise Refused(f'Cannot query graphical session via {argv[0]} {argv[1]}') from exc
+
+
+def session_properties(rows):
+    return dict(line.split('=', 1) for line in rows if '=' in line)
+
+
+def process_session(proc):
+    try:
+        if proc.stat().st_uid == os.getuid():
+            raw = (proc / 'environ').read_bytes()
+            return {k: v for k, v in session_properties(os.fsdecode(raw).split('\0')).items()
+                    if k in SESSION_KEYS}
+    except (PermissionError, FileNotFoundError, ProcessLookupError):
+        pass
+    return {}
+
+
+def discover_session(runtime, requested):
+    deadline = time.monotonic() + 5
+    rows = session_command(['loginctl', 'list-sessions', '--no-legend', '--no-pager'], deadline)
+    candidates = []
+    for sid in dict.fromkeys(line.split()[0] for line in rows.splitlines() if line.strip()):
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', sid):
+            raise Refused('Invalid loginctl session identifier')
+        fields = ['User', 'Remote', 'Type', 'State', 'Display', 'Leader']
+        info = session_properties(session_command(['loginctl', 'show-session', sid] +
+                                  ['--property=' + key for key in fields], deadline).splitlines())
+        if (info.get('User') == str(os.getuid()) and info.get('Remote') == 'no'
+                and info.get('State') == 'active' and info.get('Type') in GRAPHICAL):
+            candidates.append(info)
+    if len(candidates) != 1:
+        raise Refused(f'Need exactly one active same-user local graphical session; found {len(candidates)}')
+    info = candidates[0]
+    backend = info['Type']
+    if requested not in {'auto', backend}:
+        raise Refused(f'Requested {requested} backend does not match the active local {backend} session')
+    display = info.get('Display', '')
+    if backend == 'x11' and (not LOCAL_DISPLAY.fullmatch(display)
+                             or os.environ.get('DISPLAY', display) != display):
+        raise Refused('Discovered X11 DISPLAY is not local or does not match the caller DISPLAY')
+
+    manager = session_properties(session_command(['systemctl', '--user', 'show-environment'], deadline).splitlines())
+    leader = info.get('Leader', '')
+    proc = Path('/proc')
+    anchor = process_session(proc / leader) if leader.isascii() and leader.isdecimal() else {}
+    key = 'XAUTHORITY' if backend == 'x11' else 'WAYLAND_DISPLAY'
+    values = set()
+
+    def consider(env, implicit_runtime=False):
+        value = env.get(key)
+        if not value:
+            return
+        if backend == 'x11':
+            if env.get('DISPLAY') != display:
+                return
+            if not os.path.isabs(value):
+                raise Refused('Discovered XAUTHORITY must be an absolute path')
+        elif (env.get('XDG_SESSION_TYPE') == 'x11' or
+              env.get('XDG_RUNTIME_DIR', str(runtime) if implicit_runtime else '') != str(runtime)):
+            return
+        values.add(value)
+
+    consider(manager, implicit_runtime=True)
+    consider(anchor, implicit_runtime=True)
+    for pid in proc.iterdir():
+        if time.monotonic() >= deadline:
+            raise Refused('Graphical session discovery deadline exceeded')
+        if pid.name.isascii() and pid.name.isdecimal() and pid.name != leader:
+            consider(process_session(pid))
+    if len(values) != 1:
+        raise Refused(f'Desktop {key} is absent or ambiguous; refusing to guess')
+    value = values.pop()
+    if key in os.environ and os.environ[key] != value:
+        raise Refused(f'Discovered {key} does not match the caller {key}')
+    return backend, {key: value, **({'DISPLAY': display} if backend == 'x11' else {})}
+
+
 def session_adapter(runtime, testing, external):
     backend = 'dummy' if external else os.environ.get('CLOCK_DISPLAY_BACKEND', 'auto')
+    kind = os.environ.get('XDG_SESSION_TYPE')
+    supplied_x11 = 'DISPLAY' in os.environ and 'XAUTHORITY' in os.environ
+    selected = os.environ
     if backend == 'auto':
-        kind = os.environ.get('XDG_SESSION_TYPE')
-        backend = kind if kind in {'x11', 'wayland'} else ('wayland' if 'WAYLAND_DISPLAY' in os.environ else 'x11')
+        if kind in GRAPHICAL:
+            backend = kind
+        elif 'WAYLAND_DISPLAY' in os.environ:
+            backend = 'wayland'
+        elif supplied_x11:
+            backend = 'x11'
+        else:
+            backend, selected = discover_session(runtime, 'auto')
+    elif ((backend == 'x11' and not supplied_x11)
+          or (backend == 'wayland' and 'WAYLAND_DISPLAY' not in os.environ)):
+        backend, selected = discover_session(runtime, backend)
     env = {'SDL_VIDEODRIVER': backend}
     if backend == 'x11':
-        display = os.environ.get('DISPLAY', '')
-        auth = os.environ.get('XAUTHORITY', '')
-        if not re.fullmatch(r'(?:unix)?:[0-9]{1,6}(?:\.[0-9]{1,6})?', display) or not os.path.isabs(auth):
+        display = selected.get('DISPLAY', '')
+        auth = selected.get('XAUTHORITY', '')
+        if not LOCAL_DISPLAY.fullmatch(display) or not os.path.isabs(auth):
             raise Refused('X11 requires a local DISPLAY and absolute XAUTHORITY')
         with fd_open(auth, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC) as fd:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise Refused('XAUTHORITY must be a readable regular file')
         env.update(DISPLAY=display, XAUTHORITY=auth)
     elif backend == 'wayland':
-        name = os.environ.get('WAYLAND_DISPLAY', '')
+        name = selected.get('WAYLAND_DISPLAY', '')
         if not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,100}', name):
             raise Refused('invalid WAYLAND_DISPLAY socket name')
         info = (runtime / name).lstat()
